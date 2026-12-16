@@ -1,6 +1,0 @@
-model,price_mape_pct,price_rmse,price_r2,return_r2,direction_acc_pct,long_flat_return_pct
-naive_last_close,2.2029,5.3451,0.9598,-0.0012,51.7560,0.0000
-historical_mean,2.2179,5.3897,0.9593,-0.0098,48.2440,-31.0728
-random_forest,2.2802,5.4697,0.9578,-0.0439,49.1751,-15.5189
-ridge,2.2906,5.5248,0.9569,-0.0585,48.6751,-17.4736
-gradient_boosting,2.3483,5.6082,0.9550,-0.1137,48.6744,-23.4734
