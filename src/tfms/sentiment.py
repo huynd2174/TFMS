@@ -11,6 +11,15 @@ from typing import Callable, Iterable
 import pandas as pd
 
 
+def original_label(score: float) -> str:
+    """Labelling rule of the original SA_.ipynb: > 0 positive, == 0 neutral, < 0 negative."""
+    if score > 0:
+        return "positive"
+    if score == 0:
+        return "neutral"
+    return "negative"
+
+
 def label(score: float, threshold: float = 0.05) -> str:
     if score > threshold:
         return "positive"
@@ -25,10 +34,12 @@ def textblob_score(text: str) -> float:
     return float(TextBlob(text).sentiment.polarity)
 
 
-def score_headlines(headlines: Iterable[str], scorer: Callable[[str], float] = textblob_score) -> pd.DataFrame:
+def score_headlines(headlines: Iterable[str], scorer: Callable[[str], float] = textblob_score,
+                    labeller: Callable[[float], str] = label) -> pd.DataFrame:
+    """Score and label headlines. Pass ``labeller=original_label`` for the original notebook's rule."""
     rows = [{"title": h, "score": scorer(h)} for h in headlines if h]
     df = pd.DataFrame(rows, columns=["title", "score"])
-    df["sentiment"] = df["score"].map(label)
+    df["sentiment"] = df["score"].map(labeller)
     return df
 
 
