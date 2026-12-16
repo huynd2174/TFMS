@@ -115,3 +115,40 @@ def compare_strategies(pred_by_name: dict, cost_bps: float = 10.0) -> tuple[pd.D
         perf["turnover_per_day"] = float(pos.groupby("Date")["turnover"].mean().mean())
         rows.append({"strategy": name, **perf})
     return pd.DataFrame(rows).set_index("strategy"), pd.DataFrame(daily)
+
+
+def block_bootstrap_difference(ret_a: pd.Series, ret_b: pd.Series, block: int = 10, n_boot: int = 2000,
+                               seed: int = 42) -> pd.DataFrame:
+    """Circular block bootstrap of paired daily returns: how uncertain is "A minus B"?
+
+    Days are resampled in blocks of ``block`` consecutive days (keeping volatility clustering), the
+    same blocks for both strategies so their correlation is kept. Returns, for total return, annual
+    volatility, Sharpe ratio and maximum drawdown: the observed difference A - B, a 95% interval and
+    the share of resamples in which A - B > 0.
+    """
+    both = pd.concat([ret_a, ret_b], axis=1).dropna().to_numpy()
+    n = len(both)
+    rng = np.random.default_rng(seed)
+
+    def stats(x):
+        tot = np.prod(1 + x, axis=0) - 1
+        sd = x.std(axis=0, ddof=1)
+        eq = np.cumprod(1 + x, axis=0)
+        mdd = (eq / np.maximum.accumulate(eq, axis=0) - 1).min(axis=0)
+        return {"total_return_pct": tot * 100, "ann_vol_pct": sd * np.sqrt(TRADING_DAYS) * 100,
+                "sharpe": x.mean(axis=0) / sd * np.sqrt(TRADING_DAYS), "max_drawdown_pct": mdd * 100}
+
+    observed = {k: v[0] - v[1] for k, v in stats(both).items()}
+    n_blocks = int(np.ceil(n / block))
+    draws = {k: [] for k in observed}
+    for _ in range(n_boot):
+        starts = rng.integers(0, n, n_blocks)
+        idx = ((starts[:, None] + np.arange(block)[None, :]) % n).ravel()[:n]
+        for k, v in stats(both[idx]).items():
+            draws[k].append(v[0] - v[1])
+    rows = []
+    for k, obs in observed.items():
+        d = np.asarray(draws[k])
+        rows.append({"metric": k, "observed_diff": obs, "ci95_low": np.percentile(d, 2.5),
+                     "ci95_high": np.percentile(d, 97.5), "share_positive": float((d > 0).mean())})
+    return pd.DataFrame(rows).set_index("metric")

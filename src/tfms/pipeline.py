@@ -18,6 +18,7 @@ import pandas as pd
 
 from .backtest import tune, walk_forward_panel
 from .features import ALL_FEATURES, VOL_FEATURES
+from .garch import garch_walk_forward
 from .metrics import classification_metrics, panel_diebold_mariano, r2, regression_metrics
 from .models import PARAM_GRIDS, HistoricalMean, make_classifiers, make_regressors
 
@@ -121,10 +122,14 @@ def volatility_models(cfg: Config) -> dict:
 
 def run_volatility_forecast(df: pd.DataFrame, cfg: Config):
     """Forecast next-day absolute return, a noisy but unbiased proxy of daily volatility."""
-    preds, rows = {}, []
+    preds = {}
     for name, (model, feats) in volatility_models(cfg).items():
-        p = walk_forward_panel(model, df, feats, "target_absret", cfg.test_start, cfg.effective_step(), "regression")
-        preds[name] = p
+        preds[name] = walk_forward_panel(model, df, feats, "target_absret", cfg.test_start, cfg.effective_step(),
+                                         "regression")
+    # textbook benchmark: per-ticker GARCH(1,1), refitted at the same dates
+    preds["garch_1_1"], _ = garch_walk_forward(df, cfg.test_start, cfg.effective_step())
+    rows = []
+    for name, p in preds.items():
         y, e = p["target_absret"].to_numpy(), p["target_absret"].to_numpy() - p["pred"].to_numpy()
         rows.append({
             "model": name,
@@ -139,6 +144,9 @@ def run_volatility_forecast(df: pd.DataFrame, cfg: Config):
         if name != "train_mean_absret":
             out.loc[name, "dm_stat_vs_train_mean"], out.loc[name, "dm_p_vs_train_mean"] = panel_diebold_mariano(
                 p, preds["train_mean_absret"], target="target_absret")
+        if name not in {"train_mean_absret", "garch_1_1"}:
+            out.loc[name, "dm_stat_vs_garch"], out.loc[name, "dm_p_vs_garch"] = panel_diebold_mariano(
+                p, preds["garch_1_1"], target="target_absret")
     return out, preds
 
 

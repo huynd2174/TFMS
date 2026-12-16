@@ -60,3 +60,15 @@ def test_original_sentiment_rule():
     assert [original_label(v) for v in (0.01, 0.0, -0.2)] == ["positive", "neutral", "negative"]
     df = score_headlines(["a", "b"], scorer={"a": 0.01, "b": 0.0}.get, labeller=original_label)
     assert list(df["sentiment"]) == ["positive", "neutral"]
+
+
+def test_notebook_trains_lstm_with_several_seeds_and_tests_against_naive():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import notebook_cells
+
+    code = "\n".join(src for kind, src in notebook_cells.CELLS if kind == "code")
+    assert "LSTM_SEEDS = [SEED] if FAST else [SEED, 7, 2024]" in code
+    assert "dm_p_vs_naive" in code and "block_bootstrap_difference" in code

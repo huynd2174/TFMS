@@ -192,3 +192,45 @@ def test_news_alignment_respects_market_close():
     assert out["usable_for"].dt.strftime("%Y-%m-%d").tolist() == ["2022-03-02", "2022-03-03", "2022-03-08", "2022-03-03"]
     agg = daily_sentiment_features(out)
     assert agg.loc[agg.Date == "2022-03-03", "sent_count"].item() == 2
+
+
+def test_garch_recovers_parameters_and_uses_past_only():
+    import numpy as np
+    import pandas as pd
+
+    from tfms.garch import fit_garch11, garch_filter, garch_walk_forward
+
+    rng = np.random.default_rng(0)
+    n, omega, alpha, beta = 3000, 0.05, 0.08, 0.90
+    r, s2 = np.empty(n), omega / (1 - alpha - beta)
+    for t in range(n):
+        r[t] = np.sqrt(s2) * rng.standard_normal()
+        s2 = omega + alpha * r[t] ** 2 + beta * s2
+    p = fit_garch11(r)
+    assert abs(p["alpha"] - alpha) < 0.04 and abs(p["beta"] - beta) < 0.05
+    # the forecast for day t must not change when day t's return changes
+    s_a = garch_filter(r[:100], p["omega"], p["alpha"], p["beta"])
+    r2 = r[:100].copy(); r2[50] = 25.0
+    s_b = garch_filter(r2, p["omega"], p["alpha"], p["beta"])
+    assert np.allclose(s_a[:51], s_b[:51]) and not np.isclose(s_a[51], s_b[51])
+    dates = pd.bdate_range("2020-01-01", periods=400)
+    df = pd.DataFrame({"Date": dates, "Ticker": "X", "target_ret": r[:400] / 100})
+    df["target_absret"] = df["target_ret"].abs()
+    preds, params = garch_walk_forward(df, dates[300], step_days=50)
+    assert len(preds) == 100 and (preds["train_end"] < preds["Date"]).all() and len(params) == 2
+
+
+def test_block_bootstrap_difference_is_centred_on_observed():
+    import numpy as np
+    import pandas as pd
+
+    from tfms.strategy import block_bootstrap_difference
+
+    rng = np.random.default_rng(1)
+    a = pd.Series(rng.normal(0.001, 0.01, 300))
+    out = block_bootstrap_difference(a, a * 0.5, block=10, n_boot=300)
+    assert set(out.index) == {"total_return_pct", "ann_vol_pct", "sharpe", "max_drawdown_pct"}
+    row = out.loc["ann_vol_pct"]
+    assert row["ci95_low"] <= row["observed_diff"] <= row["ci95_high"] and row["share_positive"] == 1.0
+    same = block_bootstrap_difference(a, a, n_boot=50)
+    assert np.allclose(same["observed_diff"], 0)
