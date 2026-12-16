@@ -19,11 +19,12 @@ Self-assessment by the upgrade, using the rubric requested for the portfolio rev
 
 | Item | Now |
 |---|---|
-| Notebook | `notebooks/00_complete_analysis.ipynb`, 19 sections, Run All in 78 s on CPU, Kaggle path detection, fast mode |
-| Package | `src/tfms/` (11 modules) shared by notebook, scripts and tests |
+| Notebook | `notebooks/00_complete_analysis.ipynb`, 19 sections, Run All in about 5 minutes on CPU, Kaggle path detection, fast mode |
+| Original pipeline | All four original notebooks kept in `notebooks/legacy/`; their Random Forest, LSTM, correlation analysis and TextBlob sentiment are re-run with the bugs fixed in `src/tfms/original.py` and notebook §13.1–13.2 |
+| Package | `src/tfms/` (12 modules) shared by notebook, scripts and tests |
 | Evaluation | Date-based walk-forward, CV tuning on development data only, naive baselines, Diebold–Mariano and binomial tests |
 | Analysis | Data quality, risk-return, drawdowns, correlation, volume, distribution tests (JB, ADF, Ljung–Box), regimes, SQL analytics, leakage audit, 3 forecasting tasks, permutation importance, backtest with cost sensitivity |
-| Tests | 31 pytest tests (leakage, chronology, indicators, metrics, strategy accounting, SQL vs pandas, news alignment, notebook consistency); CI workflow |
+| Tests | 37 pytest tests (original-model fixes, leakage, chronology, indicators, metrics, strategy accounting, SQL vs pandas, news alignment, notebook consistency); CI workflow |
 | Security | Key removed from the working tree; it is still in git history and must be revoked |
 
 ## Scores (out of 100)

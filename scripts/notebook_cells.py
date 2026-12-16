@@ -15,13 +15,26 @@ CELLS = [
 
 This notebook studies five large US technology stocks (AAPL, AMZN, GOOG, MSFT, TSLA) from January 2020 to February 2023 and asks a practical question: **what can and cannot be forecast from daily price and volume data?**
 
+### Built on the original project
+
+The original TFMS project (four notebooks, kept unchanged in `notebooks/legacy/`) is the base of this notebook. Each original component is kept, re-run and corrected, then extended:
+
+| Original notebook | What it did | Kept | Fixed | Where |
+|---|---|---|---|---|
+| `RFR__.ipynb` | Random Forest + GridSearchCV predicting `Adj Close` | Model, grid (`n_estimators` 100/200/300 × `min_samples_leaf` 1/5/10), OHLCV inputs, target | Same-day `Close` was an input for the same day's `Adj Close` and the split was random → previous-day inputs, chronological split, `TimeSeriesSplit` CV | §13.1, §13.2 |
+| `LSTM_.ipynb` | 2 × LSTM(50) + Dense on GOOG `Close`, lookback 1, 100 epochs | Architecture, optimiser, loss, epochs, batch size, lookback, 80/20 time split | Scaler fitted on the whole series (test leak), first test day dropped, no baseline → scaler fitted on training data only, run on all 5 tickers, compared with "tomorrow = today" | §13.2 |
+| `correlation_analysis.ipynb` | Correlation of each method's one forecast with the actual close across 5 tickers (n = 5) | Comparison of RFR, LSTM and actual prices | n = 5 → correlation over the whole test period per ticker, on prices and on returns, next to the naive forecast | §13.2 |
+| `SA_.ipynb` | NewsAPI headlines scored with TextBlob | TextBlob scoring and labels | Hard-coded API key removed; headlines aligned to the trading day they could inform | §14.1 |
+
+**Extensions** added on top: data quality checks, financial EDA, SQL analytics, a pooled 30-feature benchmark with XGBoost/LightGBM, direction classification, volatility forecasting and a cost-aware backtest.
+
 It covers the full workflow in one run:
 
 1. data quality checks on the raw Yahoo Finance exports;
 2. financial exploratory analysis: returns, volatility, drawdowns, correlation, volume and market regimes;
 3. SQL analytics (window functions, CTEs, gaps-and-islands) with SQLite;
-4. an audit of the original project, which reported R² ≈ 0.9997 because of data leakage;
-5. leakage-free machine learning for three targets: next-day **return** (regression), next-day **direction** (classification) and next-day **volatility** (regression);
+4. the original pipeline (Random Forest, LSTM, correlation analysis, sentiment) re-run with its leaks fixed;
+5. extended, leakage-free machine learning for three targets: next-day **return** (regression), next-day **direction** (classification) and next-day **volatility** (regression);
 6. a research backtest with transaction costs, compared with buy-and-hold.
 
 The notebook runs top to bottom with *Run All* on Kaggle (CPU) or locally, needs no API key and finishes in a few minutes. Set `FAST = True` in section 5 (or the environment variable `TFMS_FAST=1`) for a quick pipeline check.
@@ -47,9 +60,9 @@ The goal of this notebook is an honest, reproducible answer, not a profitable-lo
 | Q1 | How did return, risk and drawdown differ across the five stocks between 2020 and 2023? | §10.1–10.4 |
 | Q2 | Are daily returns normal and independent, or do they show fat tails and volatility clustering? | §10.5–10.6 |
 | Q3 | How correlated are the stocks, and does correlation rise in sell-offs? | §10.3 |
-| Q4 | Why did the original model report R² ≈ 0.9997, and what is its honest performance? | §13.1 |
-| Q5 | Can ML models beat a naive baseline at forecasting next-day returns or direction? | §13.2–13.3 |
-| Q6 | Is next-day volatility forecastable, and by how much? | §13.4 |
+| Q4 | Why did the original model report R² ≈ 0.9997, and how do the original Random Forest and LSTM perform once fixed? | §13.1–13.2 |
+| Q5 | Can ML models beat a naive baseline at forecasting next-day returns or direction? | §13.3–13.4 |
+| Q6 | Is next-day volatility forecastable, and by how much? | §13.5 |
 | Q7 | Would any of these signals have improved a simple long-only strategy after costs? | §14 |
 """),
 ("md", r"""
@@ -518,7 +531,9 @@ The test period is a bear market (the equal-weight portfolio fell in 2022), whil
 ("md", r"""
 ## 13. Modeling
 
-### 13.1 Audit of the original model (Q4)
+Modeling starts from the original project's models (§13.1–13.2), then extends them (§13.3–13.6).
+
+### 13.1 Audit of the original Random Forest (Q4)
 
 The original notebook `RFR__.ipynb` trained a Random Forest on `Open, High, Low, Close, Volume, date` to predict `Adj Close` **of the same day**, with a random 80/20 split. We reproduce it and then remove the leaks one at a time.
 """),
@@ -570,10 +585,91 @@ fig.tight_layout(); save(fig, "13_leakage_audit", FIG_DIR); plt.show()
 ("md", r"""
 **What we found (Q4).** The original setup reproduces the reported R² of 0.9997–0.9999. The leak is not only the random split: the feature `Close` of the same day is almost identical to the target `Adj Close`, so even with a chronological split the R² stays at 0.97–0.998. Once only *yesterday's* values are allowed, the Random Forest's R² falls to 0.65–0.93 and is **below the one-line naive rule "tomorrow = yesterday's close" for every ticker** (naive R² 0.87–0.98). Trees also cannot predict prices outside the range they were trained on, which hurts most when a stock trends (GOOG: 0.65 vs 0.93 naive).
 
-**Lesson.** A high R² on price levels proves nothing; the naive random walk already achieves it. From here on, models predict **returns** and are compared with the random walk.
+**Lesson.** A high R² on price levels proves nothing; the naive random walk already achieves it.
 """),
 ("md", r"""
-### 13.2 Next-day return regression (Q5)
+### 13.2 The original models, corrected: Random Forest, LSTM and correlation analysis (Q4)
+
+What we do: re-run the original models with their original settings and only the leaks fixed (see the table in §1), on all five tickers, on the same chronological 80/20 split the original LSTM used (test period 29 June 2022 – 10 February 2023, 157 trading days per ticker).
+
+* **Random Forest (original target):** previous day's Open, High, Low, Close, Volume → today's `Adj Close`; original grid searched with `TimeSeriesSplit(5)`.
+* **Random Forest (return target):** same model, inputs and grid, but predicting today's return, then converted back to a price. Trees cannot extrapolate price levels, but returns stay in a stable range.
+* **LSTM:** original architecture and training settings; MinMaxScaler fitted on the training 80% only.
+* **Naive:** tomorrow's price = today's price, the benchmark the original notebooks did not have.
+
+Then the original **correlation analysis** is redone: instead of five numbers, correlation between forecast and actual over all test days, both on **prices** (what the original measured) and on **daily changes** (what a forecast must get right).
+"""),
+("code", r"""
+import logging
+logging.getLogger("tensorflow").setLevel(logging.ERROR)
+LSTM_OK = True
+try:
+    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+    import keras  # noqa: F401  (TensorFlow backend, pre-installed on Kaggle)
+except Exception as exc:
+    LSTM_OK = False
+    print(f"keras/tensorflow not available ({exc.__class__.__name__}): the LSTM is skipped")
+
+t0 = time.time()
+orig_rows, orig_preds, orig_params = [], {}, {}
+for t in TICKERS:
+    px = load_prices(t, DATA_DIR)
+    rf_p, bp_p = run_original_rf(px, "price", seed=SEED, grid=None if not FAST else {"n_estimators": [100], "min_samples_leaf": [1, 10]})
+    rf_r, bp_r = run_original_rf(px, "return", seed=SEED, grid=None if not FAST else {"n_estimators": [100], "min_samples_leaf": [1, 10]})
+    orig_params[t] = {"rf_price": bp_p, "rf_return": bp_r}
+    runs = {"naive_yesterday_adj_close": rf_p.assign(pred=rf_p["prev"]),
+            "rf_original_target_fixed": rf_p, "rf_return_target": rf_r}
+    if LSTM_OK:
+        runs["lstm_original_fixed"] = run_original_lstm(px, "Close", epochs=10 if FAST else 100, seed=SEED)
+        runs["naive_yesterday_close"] = naive_forecast(px, "Close")
+    for name, d in runs.items():
+        orig_preds[(t, name)] = d
+        orig_rows.append({"ticker": t, "model": name, "test_days": len(d), "test_start": d.index.min().date(),
+                          **price_forecast_metrics(d["actual"], d["pred"], d["prev"])})
+orig = pd.DataFrame(orig_rows)
+orig.to_csv(METRIC_DIR / "original_models_fixed.csv", index=False)
+print(f"done in {time.time() - t0:.0f}s | selected Random Forest parameters: {orig_params}")
+orig_avg = orig.groupby("model")[["mae", "mape_pct", "r2_price", "corr_price", "corr_return", "direction_acc_pct"]].mean()
+orig_avg.sort_values("mape_pct")
+"""),
+("code", r"""
+order = ["naive_yesterday_adj_close", "lstm_original_fixed", "rf_return_target", "rf_original_target_fixed"]
+order = [m for m in order if m in set(orig["model"])]
+labels = {"naive_yesterday_close": "Naive (Close)", "lstm_original_fixed": "LSTM, original, fixed",
+          "naive_yesterday_adj_close": "Naive (Adj Close)", "rf_return_target": "RF, return target",
+          "rf_original_target_fixed": "RF, original target, fixed"}
+colors_o = dict(zip(order, [NEUTRAL, HIGHLIGHT, PALETTE[2], PALETTE[1]]))
+labels["naive_yesterday_adj_close"] = "Naive: tomorrow = today"
+piv = orig.pivot(index="ticker", columns="model", values="mape_pct")[order]
+fig, axes = plt.subplots(1, 2, figsize=(14, 4.8), gridspec_kw={"width_ratios": [1.5, 1]})
+x = np.arange(len(TICKERS)); wdt = 0.8 / len(order)
+for i, m in enumerate(order):
+    axes[0].bar(x + (i - (len(order) - 1) / 2) * wdt, piv[m], width=wdt - 0.02, color=colors_o[m], label=labels[m])
+axes[0].set_xticks(x, TICKERS); axes[0].set_ylabel("Next-day price MAPE (%), lower is better")
+axes[0].legend(ncol=2, fontsize=9, loc="upper left"); axes[0].set_ylim(0, piv.values.max() * 1.25)
+axes[0].set_title("Original models, fixed: none beats 'tomorrow = today'")
+corr_plot = orig_avg.loc[order, ["corr_price", "corr_return"]]
+y = np.arange(len(order))
+axes[1].barh(y - 0.18, corr_plot["corr_price"], height=0.34, color=MUTED, label="Correlation of prices (original metric)")
+axes[1].barh(y + 0.18, corr_plot["corr_return"], height=0.34, color=HIGHLIGHT, label="Correlation of daily changes")
+axes[1].set_yticks(y, [labels[m] for m in order]); axes[1].invert_yaxis(); axes[1].set_xlim(-0.2, 1.05)
+axes[1].axvline(0, color="#191919", lw=0.8); axes[1].legend(fontsize=8.5, loc="lower right")
+axes[1].set_title("Correlation analysis redone (mean of 5 tickers)")
+fig.tight_layout(); save(fig, "13b_original_models_fixed", FIG_DIR); plt.show()
+orig.pivot(index="ticker", columns="model", values="mape_pct").round(3)
+"""),
+("md", r"""
+**What we found (Q4).** Once the leaks are fixed, none of the original models beats the naive "tomorrow = today" forecast on any of the five tickers (average MAPE over 157 test days per ticker):
+
+* **Random Forest, original target:** 2.72% vs 2.09% for naive, worse on every ticker. Predicting a price *level* with trees fails when prices leave the training range.
+* **Random Forest, same model and grid but predicting the return:** 2.21%, much closer, but still worse than naive on every ticker. Changing the target is the single most useful fix to the original design.
+* **LSTM, original architecture:** 2.13% vs 2.09%, worse on all five tickers by 0.01–0.12 percentage points. With a lookback of one day it essentially learns to repeat yesterday's price.
+* **Correlation analysis:** on prices, every method including naive scores 0.96–0.97, so the original correlation metric cannot tell a useful model from a copy of yesterday's price. On daily *changes* the LSTM reaches 0.11 and the Random Forest about 0; the LSTM's small positive correlation did not turn into a better direction hit rate (48.4%, below the 51.6% share of down days that the naive forecast implicitly "predicts"). The naive forecast predicts no change, so its change-correlation is 0 by construction.
+
+**Lesson.** The original pipeline's ideas (tree ensembles, an LSTM, comparing methods by correlation) are reasonable, but price-level targets and price-level metrics hide whether a model has any skill. The extensions below therefore forecast returns, pool all tickers, add technical indicators and test every model against the random walk.
+"""),
+("md", r"""
+### 13.3 Extension: pooled next-day return regression (Q5)
 
 Models: naive zero return (random walk), historical mean (random walk with drift), Linear Regression, Ridge, Random Forest, XGBoost and LightGBM, all pooled across the five tickers with the 30 features of §9. Hyperparameters are selected on the development period (log below), then each model runs the walk-forward test.
 """),
@@ -610,7 +706,7 @@ fig.tight_layout(); save(fig, "14_return_regression", FIG_DIR); plt.show()
 **What we found (Q5, regression).** Every model has a *higher* error than the zero-return random walk, and every model has a negative out-of-sample R² on returns. Diebold–Mariano tests (negative = better than naive) are all positive; the linear models are significantly worse at the 5% level, and the tree ensembles are statistically indistinguishable from the naive forecast at best. Directional accuracy of the forecast sign stays near 50%. These results match the weak-form efficient-market view for very liquid large caps and the autocorrelation evidence in §10.5.
 """),
 ("md", r"""
-### 13.3 Next-day direction classification (Q5)
+### 13.4 Extension: next-day direction classification (Q5)
 
 Models: majority class of the training window, "same direction as yesterday", Logistic Regression, Random Forest, XGBoost and LightGBM. Metrics: accuracy, precision, recall and F1 for the "up" class, macro F1, ROC AUC and Brier score. Binomial tests check whether accuracy beats a coin flip.
 """),
@@ -636,14 +732,14 @@ axes[2].barh(order, clf_table["predicted_up_share_pct"], color=cols_)
 axes[2].axvline(test_up * 100, color=PALETTE[7], ls="--", lw=1.2)
 axes[2].text(test_up * 100, len(order) - 0.4, f" actual up days {test_up:.0%}", color="#191919", fontsize=9)
 axes[2].set_title("Share of days predicted 'up' (%)"); axes[2].invert_yaxis(); axes[2].set_yticklabels([])
-fig.suptitle("Direction classifiers vs baselines on the 2022–2023 test period", x=0.01, ha="left", fontsize=13, fontweight="semibold")
+fig.suptitle("Direction classifiers vs baselines on the 2022–2023 test period", x=0.01, ha="left", fontsize=13, fontweight="bold")
 fig.tight_layout(); save(fig, "15_direction_classification", FIG_DIR); plt.show()
 """),
 ("md", r"""
 **What we found (Q5, classification).** No ML classifier beats a coin flip: accuracy is 46–47% and ROC AUC 0.465–0.470, *below* 0.5. The reason is visible in the right panel: the models learned from a development period in which 55.5% of days were up and kept predicting "up" on 79–88% of test days, while only 48.2% of test days were actually up. The rule-based "same direction as yesterday" baseline reached 52.3% (one-sided binomial p = 0.043 against 50%), but that is one of six models compared, it fails a Bonferroni correction (0.05 / 6 ≈ 0.008), and it contradicts the negative autocorrelation seen in-sample, so we treat it as noise. In short, the price-based features carried no stable directional information, and what the ML models learned was the bull-market base rate, which then reversed.
 """),
 ("md", r"""
-### 13.4 Next-day volatility forecasting (Q6)
+### 13.5 Extension: next-day volatility forecasting (Q6)
 
 Because §10.5 showed that the *size* of daily moves is persistent, we forecast the absolute next-day return. Benchmarks: the training-window mean (constant forecast) and a scaled 20-day rolling standard deviation. Models: a HAR-style linear regression on absolute returns at daily, weekly and monthly horizons plus range measures, and LightGBM on all features.
 """),
@@ -678,7 +774,7 @@ fig.tight_layout(); save(fig, "17_volatility_forecast", FIG_DIR); plt.show()
 **What we found (Q6).** Volatility *is* forecastable. The HAR-style linear model explains 8.1% of the variance of next-day absolute returns out of sample (R² 0.081, correlation 0.30), against −0.036 for the constant training-mean forecast and 0.042 for the scaled 20-day rolling volatility. It lowers RMSE from 2.06% to 1.94% and the Diebold–Mariano test is significant (stat −3.32, p = 0.001). 8% sounds small, but the target is a single day's absolute return, which is extremely noisy; what matters is that the forecast follows the large swings in risk seen in the chart. LightGBM on all 30 features does about as well (R² 0.080) as the six-feature linear model, so the extra complexity buys nothing here.
 """),
 ("md", r"""
-### 13.5 What drives the models?
+### 13.6 What drives the models?
 
 Permutation importance on the test period for a LightGBM model fitted once on the development period: how much does the test score drop when one feature is shuffled? This explains the models; it is not used to select anything.
 """),
@@ -711,7 +807,7 @@ except ImportError:
 ("md", r"""
 **How to read it.** Values are the percentage increase in test error (MSE for volatility, log loss for direction) when one feature is shuffled; bigger means the model relied on that feature in a way that still helped out of sample. 
 
-**What we found.** The volatility model leans on one feature: shuffling ATR(14)/price raises test MSE by 5.7%; Bollinger band width, recent returns and market volatility add well under 1% each. That is the volatility-clustering mechanism of §10.5 (recent range predicts upcoming range). For the direction model every feature is below 0.2%, and several error bars are as large as the effect: no single input carries a stable directional signal, which matches §13.3.
+**What we found.** The volatility model leans on one feature: shuffling ATR(14)/price raises test MSE by 5.7%; Bollinger band width, recent returns and market volatility add well under 1% each. That is the volatility-clustering mechanism of §10.5 (recent range predicts upcoming range). For the direction model every feature is below 0.2%, and several error bars are as large as the effect: no single input carries a stable directional signal, which matches §13.4.
 """),
 # ============================================================================ 14 backtest
 ("md", r"""
@@ -782,11 +878,25 @@ Its Sharpe ratio (−1.03) is nevertheless *lower* than buy-and-hold's (−0.61)
 """),
 # ============================================================================ sentiment
 ("md", r"""
-### 14.1 About sentiment analysis
+### 14.1 The original sentiment analysis
 
 The original project scored current NewsAPI headlines with TextBlob and correlated the average score with five end-of-sample prices (n = 5). That cannot support any conclusion: the headlines were not dated to the price history, NewsAPI's free tier only returns the last month of news, and the notebook contained a hard-coded API key (now removed; the key must be revoked).
 
 The toolkit keeps a sentiment module (`src/tfms/sentiment.py`) with TextBlob or VADER scoring and, more importantly, a **point-in-time alignment** function: a headline published after the 16:00 New York close of day *d* can only inform the forecast for the trading day after *d + 1*. The cell below demonstrates that rule on three illustrative timestamps. No sentiment results are reported because the repository has no dated historical news dataset; adding one (for example a licensed or Kaggle financial-news dataset) is listed under future improvements.
+"""),
+("code", r"""
+# The original SA_.ipynb pipeline, unchanged except for the key: fetch MSFT headlines, score them with
+# TextBlob polarity and label them with the original rule. It runs only when a NEWSAPI_KEY is set
+# (never stored in the repository) and the optional packages are installed; otherwise it is skipped.
+if os.environ.get("NEWSAPI_KEY"):
+    try:
+        sa = score_headlines(fetch_headlines("MSFT"), scorer=textblob_score, labeller=original_label)
+        print(f"{len(sa)} headlines | mean TextBlob polarity {sa['score'].mean():.3f}")
+        display(sa["sentiment"].value_counts())
+    except ImportError as exc:
+        print(f"optional package missing ({exc.name}); install textblob and newsapi-python")
+else:
+    print("NEWSAPI_KEY not set: live headline scoring skipped (no API key is needed for the rest of the notebook)")
 """),
 ("code", r"""
 demo = pd.DataFrame({
@@ -804,11 +914,12 @@ The headline published before Tuesday's close may be used to forecast Wednesday'
 ## 15. Key findings
 
 1. **The original result was leakage.** R² ≈ 0.9997 came from using the same day's `Close` to predict `Adj Close`. With only past information, the Random Forest scored below the naive "yesterday's close" rule on every ticker (R² 0.65–0.93 vs 0.87–0.98).
-2. **Next-day returns were not predictable from price, volume and technical indicators.** Six models, including tuned XGBoost and LightGBM, all had higher error than the zero-return forecast (MAE 2.21–2.28% vs 2.19%) on 1,395 walk-forward predictions; Linear Regression and Ridge were significantly worse.
-3. **Next-day direction was not predictable either.** No ML classifier beat 50% accuracy (46–47%, ROC AUC < 0.5); the models carried the bull-market base rate (55.5% up days) into a bear-market test period (48.2% up days).
-4. **Volatility was predictable.** A six-feature HAR-style regression explained 8.1% of next-day absolute-return variance out of sample and significantly beat the constant forecast (Diebold–Mariano p = 0.001).
-5. **Risk management is where the signal is useful.** In the 2022–2023 test period, volatility targeting cut the loss from −29.2% to −20.8% and the maximum drawdown from −46.4% to −30.4%; long/flat rules based on return and direction models lost more than buy-and-hold after costs.
-6. **Big tech moves together.** Average pairwise correlation is 0.63 and rises in sell-offs, limiting diversification within the sector.
+2. **The original models, fixed, do not beat the random walk.** The original Random Forest (2.72% MAPE), the same forest predicting returns (2.21%) and the original LSTM (2.13%) all lose to "tomorrow = today" (2.09%) on every ticker; their price correlations of 0.96–0.97 equal the naive forecast's.
+3. **Next-day returns were not predictable from price, volume and technical indicators.** Six models, including tuned XGBoost and LightGBM, all had higher error than the zero-return forecast (MAE 2.21–2.28% vs 2.19%) on 1,395 walk-forward predictions; Linear Regression and Ridge were significantly worse.
+4. **Next-day direction was not predictable either.** No ML classifier beat 50% accuracy (46–47%, ROC AUC < 0.5); the models carried the bull-market base rate (55.5% up days) into a bear-market test period (48.2% up days).
+5. **Volatility was predictable.** A six-feature HAR-style regression explained 8.1% of next-day absolute-return variance out of sample and significantly beat the constant forecast (Diebold–Mariano p = 0.001).
+6. **Risk management is where the signal is useful.** In the 2022–2023 test period, volatility targeting cut the loss from −29.2% to −20.8% and the maximum drawdown from −46.4% to −30.4%; long/flat rules based on return and direction models lost more than buy-and-hold after costs.
+7. **Big tech moves together.** Average pairwise correlation is 0.63 and rises in sell-offs, limiting diversification within the sector.
 """),
 ("md", r"""
 ## 16. Recommendations

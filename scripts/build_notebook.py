@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NB_PATH = ROOT / "notebooks" / "00_complete_analysis.ipynb"
 NARRATIVE = ROOT / "scripts" / "notebook_cells.py"
 TOOLKIT_MODULES = ["visualization", "data", "features", "models", "backtest", "metrics",
-                   "strategy", "analysis", "sentiment", "pipeline"]
+                   "strategy", "analysis", "sentiment", "pipeline", "original"]
 SQL_FILES = sorted((ROOT / "sql").glob("*.sql"))
 
 
