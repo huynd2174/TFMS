@@ -610,8 +610,9 @@ except Exception as exc:
     LSTM_OK = False
     print(f"keras/tensorflow not available ({exc.__class__.__name__}): the LSTM is skipped")
 
+LSTM_SEEDS = [SEED] if FAST else [SEED, 7, 2024]
 t0 = time.time()
-orig_rows, orig_preds, orig_params = [], {}, {}
+orig_rows, orig_preds, orig_params, lstm_seed_rows = [], {}, {}, []
 for t in TICKERS:
     px = load_prices(t, DATA_DIR)
     rf_p, bp_p = run_original_rf(px, "price", seed=SEED, grid=None if not FAST else {"n_estimators": [100], "min_samples_leaf": [1, 10]})
@@ -620,12 +621,21 @@ for t in TICKERS:
     runs = {"naive_yesterday_adj_close": rf_p.assign(pred=rf_p["prev"]),
             "rf_original_target_fixed": rf_p, "rf_return_target": rf_r}
     if LSTM_OK:
-        runs["lstm_original_fixed"] = run_original_lstm(px, "Close", epochs=10 if FAST else 100, seed=SEED)
+        # neural-network training depends on the random seed, so the LSTM is trained with several seeds
+        for k, s in enumerate(LSTM_SEEDS):
+            d = run_original_lstm(px, "Close", epochs=10 if FAST else 100, seed=s)
+            lstm_seed_rows.append({"ticker": t, "seed": s, **price_forecast_metrics(d["actual"], d["pred"], d["prev"])})
+            if k == 0:
+                runs["lstm_original_fixed"] = d
         runs["naive_yesterday_close"] = naive_forecast(px, "Close")
     for name, d in runs.items():
         orig_preds[(t, name)] = d
+        base = runs["naive_yesterday_close" if name == "lstm_original_fixed" else "naive_yesterday_adj_close"]
+        dm_stat, dm_p = (np.nan, np.nan) if name.startswith("naive") else diebold_mariano(
+            d["actual"] - d["pred"], base["actual"] - base["pred"])
         orig_rows.append({"ticker": t, "model": name, "test_days": len(d), "test_start": d.index.min().date(),
-                          **price_forecast_metrics(d["actual"], d["pred"], d["prev"])})
+                          **price_forecast_metrics(d["actual"], d["pred"], d["prev"]),
+                          "dm_stat_vs_naive": dm_stat, "dm_p_vs_naive": dm_p})
 orig = pd.DataFrame(orig_rows)
 orig.to_csv(METRIC_DIR / "original_models_fixed.csv", index=False)
 print(f"done in {time.time() - t0:.0f}s | selected Random Forest parameters: {orig_params}")
@@ -659,7 +669,34 @@ fig.tight_layout(); save(fig, "13b_original_models_fixed", FIG_DIR); plt.show()
 orig.pivot(index="ticker", columns="model", values="mape_pct").round(3)
 """),
 ("md", r"""
-**What we found (Q4).** Once the leaks are fixed, none of the original models beats the naive "tomorrow = today" forecast on any of the five tickers (average MAPE over 157 test days per ticker):
+**Is the gap to naive real, and is the LSTM result just one lucky or unlucky seed?** Two checks: a Diebold–Mariano test of each model's squared price errors against the naive forecast, per ticker (157 days each), and the LSTM re-trained with three random seeds.
+"""),
+("code", r"""
+dm_view = orig.dropna(subset=["dm_p_vs_naive"]).pivot(index="ticker", columns="model", values="dm_p_vs_naive")
+worse = orig.dropna(subset=["dm_p_vs_naive"]).assign(sig_worse=lambda d: (d["dm_stat_vs_naive"] > 0) & (d["dm_p_vs_naive"] < 0.05),
+                                                     sig_better=lambda d: (d["dm_stat_vs_naive"] < 0) & (d["dm_p_vs_naive"] < 0.05))
+print("Tickers where the model is significantly worse / better than naive (DM, 5%):")
+print(worse.groupby("model")[["sig_worse", "sig_better"]].sum().astype(int).to_string())
+if lstm_seed_rows:
+    lstm_seeds = pd.DataFrame(lstm_seed_rows)
+    lstm_seeds.to_csv(METRIC_DIR / "lstm_seed_robustness.csv", index=False)
+    naive_mape = orig[orig["model"] == "naive_yesterday_close"].set_index("ticker")["mape_pct"]
+    seed_view = lstm_seeds.pivot(index="ticker", columns="seed", values="mape_pct")
+    seed_view["naive"] = naive_mape
+    print(f"\nLSTM MAPE by seed (%), {len(LSTM_SEEDS)} seed(s); runs beating naive: "
+          f"{int((seed_view[LSTM_SEEDS].lt(naive_mape, axis=0)).sum().sum())} of {seed_view[LSTM_SEEDS].size}")
+    display(seed_view.round(3))
+dm_view.round(4)
+"""),
+("md", r"""
+**What the checks add.**
+
+* **Random Forest, original target:** significantly worse than naive (Diebold–Mariano, 5%) on 4 of 5 tickers, AAPL borderline (p = 0.053). This failure is real, not noise.
+* **Random Forest, return target:** significantly worse on GOOG and TSLA; on AAPL, AMZN and MSFT the difference from naive is not significant.
+* **LSTM:** its MAPE is above naive on every ticker and with every seed (15 of 15 runs, seed-to-seed spread under 0.01 percentage points), yet no ticker shows a significant difference (p 0.13–0.89). The fair conclusion is not "the LSTM is much worse" but "the LSTM is statistically indistinguishable from copying yesterday's price", which is what a one-day lookback on a price level learns.
+"""),
+("md", r"""
+**What we found (Q4).** Once the leaks are fixed, none of the original models beats the naive "tomorrow = today" forecast on any of the five tickers (average MAPE over 157 test days per ticker; the significance checks are in the next two cells):
 
 * **Random Forest, original target:** 2.72% vs 2.09% for naive, worse on every ticker. Predicting a price *level* with trees fails when prices leave the training range.
 * **Random Forest, same model and grid but predicting the return:** 2.21%, much closer, but still worse than naive on every ticker. Changing the target is the single most useful fix to the original design.
@@ -741,7 +778,7 @@ fig.tight_layout(); save(fig, "15_direction_classification", FIG_DIR); plt.show(
 ("md", r"""
 ### 13.5 Extension: next-day volatility forecasting (Q6)
 
-Because §10.5 showed that the *size* of daily moves is persistent, we forecast the absolute next-day return. Benchmarks: the training-window mean (constant forecast) and a scaled 20-day rolling standard deviation. Models: a HAR-style linear regression on absolute returns at daily, weekly and monthly horizons plus range measures, and LightGBM on all features.
+Because §10.5 showed that the *size* of daily moves is persistent, we forecast the absolute next-day return. Benchmarks: the training-window mean (constant forecast), a scaled 20-day rolling standard deviation and a **GARCH(1,1)** per ticker, the textbook volatility model (fitted by maximum likelihood on each expanding window, `src/tfms/garch.py`; the forecast of σ is turned into an expected absolute return with σ·√(2/π)). Models: a HAR-style linear regression on absolute returns at daily, weekly and monthly horizons plus range measures, and LightGBM on all features.
 """),
 ("code", r"""
 t0 = time.time()
@@ -763,7 +800,7 @@ axes[0].plot(ew_base.index, ew_base, color=NEUTRAL, lw=1.4, ls="--", label="Fore
 axes[0].set_ylabel("Average absolute daily return across tickers (%)"); axes[0].legend(loc="upper left", fontsize=9)
 axes[0].set_title("Volatility forecasts track realised volatility")
 order = vol_table.sort_values("r2").index
-axes[1].barh(order, vol_table.loc[order, "r2"], color=[NEUTRAL if "train_mean" in m else HIGHLIGHT for m in order])
+axes[1].barh(order, vol_table.loc[order, "r2"], color=[NEUTRAL if "train_mean" in m else MUTED if m in ("garch_1_1", "rolling_20d_volatility") else HIGHLIGHT for m in order])
 axes[1].axvline(0, color="#191919", lw=0.8)
 axes[1].set_xlabel("Out-of-sample R² of |return|"); axes[1].set_title("Explained variance, test period")
 for i, m in enumerate(order):
@@ -772,6 +809,8 @@ fig.tight_layout(); save(fig, "17_volatility_forecast", FIG_DIR); plt.show()
 """),
 ("md", r"""
 **What we found (Q6).** Volatility *is* forecastable. The HAR-style linear model explains 8.1% of the variance of next-day absolute returns out of sample (R² 0.081, correlation 0.30), against −0.036 for the constant training-mean forecast and 0.042 for the scaled 20-day rolling volatility. It lowers RMSE from 2.06% to 1.94% and the Diebold–Mariano test is significant (stat −3.32, p = 0.001). 8% sounds small, but the target is a single day's absolute return, which is extremely noisy; what matters is that the forecast follows the large swings in risk seen in the chart. LightGBM on all 30 features does about as well (R² 0.080) as the six-feature linear model, so the extra complexity buys nothing here.
+
+**Against GARCH.** The per-ticker GARCH(1,1) also beats the constant forecast (R² 0.037, DM p = 0.041) and finds the usual near-unit persistence (α + β between 0.94 and 1.00 across refits), but the pooled HAR-style model beats GARCH (RMSE 1.944% vs 1.990%, DM p = 0.001), and so does LightGBM; the simple 20-day rolling volatility is statistically level with GARCH (p = 0.71). The likely reason: HAR adds intraday range and market-wide volatility, and pools five stocks, while each GARCH sees only one stock's close-to-close returns.
 """),
 ("md", r"""
 ### 13.6 What drives the models?
@@ -868,6 +907,19 @@ sens = pd.concat(sens).reset_index().pivot(index="strategy", columns="cost_bps",
 sens.columns = [f"Sharpe @ {c} bps" for c in sens.columns]
 sens.to_csv(METRIC_DIR / "backtest_cost_sensitivity.csv")
 sens
+"""),
+("md", r"""
+**How much of this could be luck?** One 13-month path is a single draw. A circular block bootstrap (blocks of 10 trading days, 2,000 resamples, the same days for both strategies) gives a 95% interval for each difference between volatility targeting and buy-and-hold.
+"""),
+("code", r"""
+vt_col = [c for c in bt_daily.columns if c.startswith("volatility")][0]
+boot = block_bootstrap_difference(bt_daily[vt_col], bt_daily["buy_and_hold_equal_weight"], block=10,
+                                  n_boot=300 if FAST else 2000, seed=SEED)
+boot.to_csv(METRIC_DIR / "backtest_bootstrap_vol_targeting_vs_buy_hold.csv")
+boot.round(3)
+"""),
+("md", r"""
+**What the bootstrap says.** The risk reductions are robust: volatility targeting had lower volatility in every resample (−20.1 points, 95% interval −22.7 to −17.4) and a smaller maximum drawdown in every resample (16.0 points better, interval 7.3 to 25.6). The return advantage is not: the 8.4-point smaller loss has an interval of −41.6 to +23.8 and is positive in only 70% of resamples. So the defensible claim is "lower risk in this period", not "better returns".
 """),
 ("md", r"""
 **What we found (Q7).** Over the test period the equal-weight buy-and-hold portfolio lost 29.2% (maximum drawdown −46.4%). The long/flat rules driven by the LightGBM return and direction models did worse on every measure (−39.2% and −45.6%), because they stayed invested on 81–83% of days and their timing was no better than chance while trading cost 10 bps on about a quarter of positions each day. Volatility targeting was invested 52% of the time on average, roughly halved volatility (18.7% vs 38.8%), and cut the loss to −20.8% and the maximum drawdown to −30.4%.

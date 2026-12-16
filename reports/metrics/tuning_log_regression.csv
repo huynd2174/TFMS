@@ -8,7 +8,7 @@ random_forest,"{'min_samples_leaf': 20, 'max_features': 0.6}",-0.015910318187144
 random_forest,"{'min_samples_leaf': 50, 'max_features': 0.3}",-0.015746584067523176
 random_forest,"{'min_samples_leaf': 50, 'max_features': 0.6}",-0.01582441416096822
 random_forest,"{'min_samples_leaf': 100, 'max_features': 0.3}",-0.015635635495433384
-random_forest,"{'min_samples_leaf': 100, 'max_features': 0.6}",-0.015730328707904005
+random_forest,"{'min_samples_leaf': 100, 'max_features': 0.6}",-0.015730328707904
 xgboost,"{'max_depth': 2, 'learning_rate': 0.01}",-0.01577618601731956
 xgboost,"{'max_depth': 2, 'learning_rate': 0.03}",-0.016147599322721362
 xgboost,"{'max_depth': 3, 'learning_rate': 0.01}",-0.015825128881260753
