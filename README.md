@@ -1,4 +1,71 @@
-# TFMS
+# TFMS · Next-session return forecasting
+
+**Kaggle Run All.** With internet enabled and no input attached, the notebook downloads the public source data at commit `898dd2b46d` into temporary storage and verifies SHA-256. For an offline run, attach the original files under their original names.
+
+**Does a random forest predict daily stock returns more accurately than assuming no change?** This [offline notebook](notebooks/00_complete_analysis.ipynb) compares three methods using the five historical CSVs already in this repository.
+
+## Results on the original files
+
+The zero-return forecast had the lowest pooled error. Random Forest beat it in 6 of 20 stock–period comparisons and had **7.07 basis points higher** pooled MAE. Retain the simple forecast as the benchmark for future research. The comparison measures forecast errors only.
+
+| Model | Forecasts | MAE (bp) | RMSE (bp) |
+|---|---:|---:|---:|
+| Zero return | 1,260 | 220.24 | 296.55 |
+| Expanding training mean | 1,260 | 221.03 | 297.93 |
+| Random Forest | 1,260 | 227.31 | 300.89 |
+
+![Forest minus zero MAE by ticker and test block. Negative values favor the forest.](reports/benchmark.png)
+
+Each cell compares the same 63 dates. The forest never improved MAE for GOOG or MSFT. TSLA had the deepest drawdown (−73.6%) during the shared sample and the highest MAE across all three models. See [risk](reports/risk.csv), [per-symbol errors](reports/by_symbol.csv), [block errors](reports/by_block.csv) and [pooled errors](reports/pooled.csv).
+
+## How this extends the four original notebooks
+
+| Original | Preserved | Changes in the new notebook |
+|---|---|---|
+| [RFR__.ipynb](RFR__.ipynb) | Random Forest and the AAPL price history | Forecast next-session returns for five stocks with expanding windows. Remove the personal Windows path and shuffled split. |
+| [LSTM_.ipynb](LSTM_.ipynb) | GOOG and two stacked TensorFlow LSTM layers | Use 20 trailing adjusted returns per sequence, scale using each training fold only and inverse-transform predictions. |
+| [correlation_analysis.ipynb](correlation_analysis.ipynb) | Pearson correlation and scatter plots | Join actual and predicted GOOG returns by forecast date, target date and fold. Eliminate manual cross-stock price entries. |
+| [SA_.ipynb](SA_.ipynb) | English MSFT titles, TextBlob polarity and three labels | Supply an optional timestamped CSV. Deduplicate, normalize to UTC and summarize daily counts and polarity without API credentials. |
+
+### GOOG comparison on 252 matching dates
+
+The [GOOG results](reports/goog_scores.csv) show that the LSTM (194.15 bp MAE) was close to the zero benchmark (194.00 bp) while the forest reached 204.92 bp. The [Pearson coefficients](reports/goog_correlations.csv) against observed returns were 0.094 for the LSTM and −0.020 for the forest. Neither measure establishes profitability. The recurrent model uses price history alone, while the forest also uses volume. This comparison covers the two complete pipelines and cannot isolate the contribution of network architecture.
+
+![GOOG forecast and observation scatter plots](reports/goog_scatter.png)
+
+### Optional news export
+
+The stock CSVs suffice for all price experiments. To reproduce the sentiment workflow, set NEWS_CSV in the first code cell to a local CSV with columns symbol, published_at (ISO 8601 timestamp ending in Z or a UTC offset) and title. Use English MSFT titles. The analysis excludes other tickers and refuses missing time zones. Each daily score includes all headlines for that UTC date, even after the close, so scores stay separate from forecasting. There is no historical news benchmark here. Only the parsing, deduplication and polarity logic were tested with synthetic headlines.
+
+## Reproduce the analysis
+
+1. Import [00_complete_analysis.ipynb](notebooks/00_complete_analysis.ipynb) into Kaggle. Attach AAPL.csv, AMZN.csv, GOOG.csv, MSFT.csv and TSLA.csv together in a single private input folder if you have permission to use them there. Required fields are Date (YYYY-MM-DD), Adj Close and Volume.
+2. Select CPU and Run All. The notebook searches under /kaggle/input. Set DATA_DIR explicitly if multiple copies exist. No credentials or downloads are required for this analysis.
+3. Inspect /kaggle/working/tfms_outputs for CSV tables, per-date predictions and three PNGs. Local runs write to tfms_outputs in the working directory. Each run replaces the generated files.
+
+Locally, start Jupyter from this repository and run all cells. The eight regression tests also run independently from the repository root.
+
+```bash
+python -m pip install -r requirements-analysis.txt
+python -m unittest discover -s tests -v
+python -m jupyter notebook notebooks/00_complete_analysis.ipynb
+```
+
+**Validation scope.** Validated with nbformat and executed all code cells sequentially in a fresh local Python 3.12 process against the original files. Kaggle V1 completed in 88.6 seconds on 16 December 2026. Pooled Forest MAE was 227.30 bp on Kaggle versus 227.31 locally. GOOG LSTM MAE was 194.15 bp against 194.00 bp for zero. Timestamped news was unavailable, so the optional sentiment step was skipped. This run used TensorFlow CPU 2.20 and Keras 3.16. Small numerical differences are possible across versions and hardware.
+
+## Why use a separate benchmark?
+
+The original RFR__.ipynb uses a shuffled split and includes the same session's Close when estimating Adj Close. LSTM_.ipynb scales before splitting. The new forest benchmark uses trailing returns over 1, 5 and 20 sessions, trailing volatility and relative volume. It excludes news from prediction because the files lack a matching point-in-time archive. The original notebooks remain available for comparison.
+
+- **Coverage** — 3,913 source rows from [the original snapshot](https://github.com/huynd2174/TFMS/tree/898dd2b46dd5b72c888b3f064cd23abb8294de00). TSLA begins later, leaving 777 shared dates from 2020-01-13 to 2023-02-10. Data provenance beyond this snapshot and redistribution rights are unverified.
+- **Evaluation** — Four 63-session expanding-window tests per stock with a one-row gap, covering target dates 2022-02-10 to 2023-02-10. Forecasts use information through each session's close. One basis point equals 0.01 percentage points.
+- **Limits** — Adjusted values may reflect later revisions. Errors share market conditions, and the historical sample covers only five stocks. Results do not establish profitability or generalize to new periods without further testing.
+
+[Hướng dẫn phỏng vấn bằng tiếng Việt](docs/interview_guide_vi.md)
+
+---
+
+## Original project notes · Tiếng Việt
 
 ## Giới thiệu
 
