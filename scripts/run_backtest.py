@@ -30,8 +30,8 @@ def main() -> None:
     ap.add_argument("--tickers", nargs="*", default=list(TICKERS))
     args = ap.parse_args()
 
-    out = ROOT / "reports"
-    out.mkdir(exist_ok=True)
+    out = ROOT / "reports" / "per_ticker_backtest"
+    out.mkdir(parents=True, exist_ok=True)
     rows, all_preds = [], []
     for ticker in args.tickers:
         table = build_features(load_prices(ticker))

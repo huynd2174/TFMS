@@ -42,8 +42,8 @@ def main() -> None:
             "same_features_time_split_r2": original_setup(p, shuffle=False),
         })
     df = pd.DataFrame(rows)
-    out = ROOT / "reports"
-    out.mkdir(exist_ok=True)
+    out = ROOT / "reports" / "per_ticker_backtest"
+    out.mkdir(parents=True, exist_ok=True)
     df.to_csv(out / "leakage_demo.csv", index=False, float_format="%.4f")
     print(df.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print(json.dumps({"mean_original_r2": df.iloc[:, 1].mean(), "mean_time_split_r2": df.iloc[:, 2].mean()}, indent=2))

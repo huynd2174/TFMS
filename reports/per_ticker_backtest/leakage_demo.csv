@@ -1,0 +1,6 @@
+ticker,original_random_split_r2,same_features_time_split_r2
+AAPL,0.9997,0.9946
+AMZN,0.9999,0.9975
+GOOG,0.9999,0.9898
+MSFT,0.9997,0.9736
+TSLA,0.9999,0.9863
