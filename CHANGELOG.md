@@ -6,16 +6,17 @@ Original university project (first uploaded to GitHub on 2024-11-15): four noteb
 
 ### Fixed
 - **Data leakage in the Random Forest notebook.** It predicted `Adj Close` from the same day's `Close` with a random split (reported R² ≈ 0.9997). Reproduced and explained in §13.1 of the notebook.
-- **Scaler fitted on the full series** in the LSTM notebook (test data leaked into the MinMaxScaler).
+- **Scaler fitted on the full series** in the LSTM notebook (test data leaked into the MinMaxScaler); the first test day was also dropped by the sequence builder. Fixed in `original.py` with the original architecture unchanged.
 - **Hard-coded NewsAPI key** removed from `SA_.ipynb` (now read from `NEWSAPI_KEY`). The key remains in older commits and must be revoked.
 - **Absolute Windows path** (`C:/Users/DELL/...`) replaced by automatic data discovery.
 - **Correlation analysis on five points** replaced by statistically tested evaluation on 1,395 out-of-sample predictions.
 
 ### Added
-- `notebooks/00_complete_analysis.ipynb`: one Kaggle-ready notebook (Run All, CPU, ~80 s, `TFMS_FAST=1` smoke mode).
+- `notebooks/00_complete_analysis.ipynb`: one Kaggle-ready notebook (Run All, CPU, ~5 min, `TFMS_FAST=1` smoke mode).
 - `src/tfms/`: data loading and quality checks, 30 leakage-free features (technical indicators and market features), walk-forward evaluation by date, time-series CV tuning, baselines, Diebold–Mariano and binomial tests, volatility forecasting, research backtest with costs, financial statistics, point-in-time news alignment.
 - `sql/`: six SQLite queries (CTEs, window functions, gaps-and-islands), verified against pandas in tests.
-- 31 unit tests, notebook consistency check, GitHub Actions CI.
+- `src/tfms/original.py`: the original Random Forest (same grid and inputs), LSTM (same architecture and training settings), correlation analysis and TextBlob labelling, re-run with the leaks fixed and compared with the naive forecast on all 5 tickers.
+- 37 unit tests, notebook consistency check, GitHub Actions CI.
 - English README and docs, Vietnamese interview guide, before/after audit.
 
 ### Changed

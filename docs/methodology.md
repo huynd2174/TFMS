@@ -31,7 +31,7 @@
 | Direction classification | Majority class, previous direction, Logistic Regression, Random Forest, XGBoost, LightGBM |
 | Volatility regression | Training mean, scaled 20-day rolling std, HAR-style linear regression (6 features), LightGBM (30 features) |
 
-LSTM was in the original project; it is not part of the rebuilt benchmark because ~450 development days per ticker are too few for a recurrent network to beat linear and tree models, and the original LSTM evaluation leaked scaler statistics. The legacy notebook is kept for reference.
+**Original models (base of the project).** The original Random Forest (GridSearchCV over n_estimators 100/200/300 × min_samples_leaf 1/5/10 on OHLCV inputs, target Adj Close) and the original LSTM (2 × LSTM(50) + Dense, Adam, MSE, lookback 1, 100 epochs, batch 32, target Close) are re-run per ticker on the original chronological 80/20 split (test 29 June 2022 – 10 February 2023). Fixes only: previous-day inputs and TimeSeriesSplit CV for the forest; scaler fitted on training data only for the LSTM; a naive baseline for both; correlation analysis over the whole test period instead of n = 5. The pooled benchmark below extends this design; it does not include the LSTM because ~450 development days per ticker leave a recurrent network no advantage over the per-ticker LSTM result already reported.
 
 ## 5. Backtest
 Long-only, equal 1/N sleeve per ticker, daily rebalanced, close-to-close, 10 bps cost per unit of position change, risk-free rate 0. Strategies: buy-and-hold; long/flat on LightGBM return forecast > 0; long/flat on LightGBM P(up) > 0.5; volatility targeting with weight = min(1, 20% / forecast annual vol). Thresholds fixed in advance. Cost sensitivity at 0, 5, 10, 20 bps.

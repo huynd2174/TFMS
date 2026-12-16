@@ -6,18 +6,33 @@ Tài liệu này giúp bạn hiểu dự án từ đầu đến cuối và tự 
 
 Dự án cũ báo cáo R² ≈ 0.9997 khi dự đoán giá cổ phiếu, nhưng con số đó đến từ rò rỉ dữ liệu. Bản nâng cấp kiểm chứng lại một cách nghiêm túc và cho thấy: **hướng đi của giá ngày mai gần như không dự báo được từ dữ liệu giá, nhưng độ biến động thì dự báo được, và điều đó hữu ích cho quản trị rủi ro.**
 
-## 2. Giải thích cho người mới bắt đầu
+## 2. Code gốc làm gì và bản nâng cấp đã sửa gì
+
+Bản nâng cấp xây trên chính code gốc (4 notebook trong `notebooks/legacy/`, giữ nguyên, chỉ gỡ API key). Mỗi phần gốc vẫn còn, được chạy lại sau khi sửa lỗi:
+
+| Notebook gốc | Code gốc làm gì | Giữ nguyên | Đã sửa | Kết quả sau khi sửa |
+|---|---|---|---|---|
+| `RFR__.ipynb` | Random Forest + GridSearchCV (n_estimators 100/200/300 × min_samples_leaf 1/5/10), đầu vào Open/High/Low/Close/Volume/ngày, dự báo Adj Close | Mô hình, grid, đầu vào, mục tiêu | Đầu vào là dữ liệu **cùng ngày** với mục tiêu và chia ngẫu nhiên → dùng dữ liệu hôm trước, chia theo thời gian 80/20, CV bằng TimeSeriesSplit; thử thêm cùng mô hình dự báo lợi suất | MAPE 2,72% (mục tiêu giá) và 2,21% (mục tiêu lợi suất), so với 2,09% của "mai = hôm nay" |
+| `LSTM_.ipynb` | 2 lớp LSTM(50) + Dense, lookback 1, 100 epoch, giá Close của GOOG | Kiến trúc, cách huấn luyện, lookback, mục tiêu, chia 80/20 | MinMaxScaler fit trên **toàn bộ chuỗi** (lộ dữ liệu test), bỏ sót ngày test đầu tiên, không có baseline → scaler chỉ fit trên train, chạy cho cả 5 mã, so với naive | MAPE 2,13% so với 2,09%, thua naive ở cả 5 mã |
+| `correlation_analysis.ipynb` | Tương quan giữa 1 dự báo của mỗi phương pháp với giá thật, trên 5 mã (chỉ 5 điểm) | Ý tưởng so sánh các phương pháp bằng tương quan | Tính trên toàn bộ 157 ngày test của từng mã, cả trên giá và trên mức thay đổi | Tương quan giá 0,96–0,97 với **mọi** phương pháp, kể cả naive; tương quan thay đổi: LSTM 0,11, RF ≈ 0 |
+| `SA_.ipynb` | Lấy tiêu đề tin MSFT từ NewsAPI, chấm TextBlob, gán nhãn | Hàm chấm TextBlob và quy tắc gán nhãn gốc | Key lấy từ biến môi trường; thêm căn thời điểm tin tức | Chỉ chạy khi có key; không báo cáo kết quả vì chưa có tin tức lịch sử có ngày |
+
+Phần mở rộng thêm vào sau: kiểm tra chất lượng dữ liệu, EDA tài chính, SQL, benchmark 30 đặc trưng với XGBoost/LightGBM, phân loại hướng đi, dự báo biến động, backtest có phí.
+
+**Cách nói khi phỏng vấn:** "Tôi bắt đầu từ chính notebook cũ của mình, giữ nguyên mô hình và tham số, chỉ sửa đúng các lỗi: dữ liệu cùng ngày, scaler fit trên cả test, và thiếu baseline. Sau khi sửa, cả Random Forest lẫn LSTM đều thua quy tắc 'giá mai bằng giá hôm nay'. Từ đó tôi mở rộng sang dự báo lợi suất, hướng đi và biến động."
+
+## 3. Giải thích cho người mới bắt đầu
 
 - **Dữ liệu:** giá mở cửa, cao nhất, thấp nhất, đóng cửa, giá đóng cửa điều chỉnh (Adj Close, đã tính cổ tức) và khối lượng giao dịch hằng ngày của 5 cổ phiếu AAPL, AMZN, GOOG, MSFT, TSLA từ 01/2020 đến 02/2023.
 - **Lợi suất (return):** phần trăm thay đổi giá so với hôm trước. Ta dự báo lợi suất chứ không dự báo giá, vì giá là chuỗi không dừng (non-stationary): giá hôm nay gần như bằng giá hôm qua nên mô hình nào cũng có R² cao trên giá.
 - **Random walk (bước ngẫu nhiên):** dự báo "giá ngày mai = giá hôm nay", tức lợi suất bằng 0. Đây là đối thủ chuẩn mà mọi mô hình phải thắng.
 - **Biến động (volatility):** độ lớn dao động giá, không quan tâm lên hay xuống. Ở đây dùng |lợi suất| ngày mai làm đại diện.
 
-## 3. Bài toán kinh doanh
+## 4. Bài toán kinh doanh
 
 Một nhóm đầu tư hoặc quản lý rủi ro cần biết: (1) mô hình có thật sự tốt hơn cách đơn giản nhất không, (2) tín hiệu có còn giá trị sau phí giao dịch không, (3) đại lượng nào dự báo được. Câu trả lời của dự án: dùng mô hình để **định cỡ vị thế theo rủi ro**, không dùng để đoán lên/xuống.
 
-## 4. Kiến trúc và luồng xử lý
+## 5. Kiến trúc và luồng xử lý
 
 1. `data.py`: tìm dữ liệu (biến môi trường `TFMS_DATA_DIR`, `/kaggle/input/`, hoặc `data/raw/`), kiểm tra chất lượng, nạp thành bảng dài (Date, Ticker).
 2. `analysis.py` + `sql/`: EDA tài chính và truy vấn SQL (SQLite có sẵn trong Python).
@@ -27,7 +42,7 @@ Một nhóm đầu tư hoặc quản lý rủi ro cần biết: (1) mô hình c�
 6. `strategy.py`: backtest nghiên cứu có phí giao dịch.
 7. `scripts/build_notebook.py`: sinh notebook Kaggle từ chính mã nguồn trong `src/`, test sẽ báo lỗi nếu hai bên lệch nhau.
 
-## 5. Giải thích thuật toán
+## 6. Giải thích thuật toán
 
 - **Chỉ báo kỹ thuật:** SMA/EMA (trung bình động đơn/giản và hàm mũ), RSI (sức mạnh tương đối 0–100, dùng làm mượt Wilder), MACD (chênh lệch EMA12 và EMA26, chia cho giá để so sánh giữa các mã), Bollinger %b (vị trí giá trong dải ±2 độ lệch chuẩn), ATR (biên độ dao động thực trung bình).
 - **Linear/Ridge Regression:** hồi quy tuyến tính; Ridge thêm phạt L2 để giảm overfit. Grid chọn alpha = 1000, tức phạt rất mạnh, dấu hiệu là tín hiệu rất yếu.
@@ -40,14 +55,14 @@ Một nhóm đầu tư hoặc quản lý rủi ro cần biết: (1) mô hình c�
 - **Kiểm định binomial:** độ chính xác có lớn hơn 50% (tung đồng xu) một cách có ý nghĩa không.
 - **Volatility targeting:** tỷ trọng = min(1, 20% / biến động dự báo theo năm). Khi rủi ro dự báo cao thì giảm vị thế.
 
-## 6. Lý do chọn công nghệ
+## 7. Lý do chọn công nghệ
 
 - **pandas/scikit-learn/statsmodels:** đủ cho bài toán dạng bảng, có sẵn trên Kaggle.
 - **SQLite thay vì DuckDB:** đi kèm Python nên chạy ở mọi nơi không cần cài thêm; hỗ trợ window function từ 3.25.
-- **Không dùng LSTM trong benchmark mới:** chỉ khoảng 450 ngày phát triển mỗi mã, quá ít cho mạng hồi quy; mô hình tuyến tính và cây đã không thắng random walk thì LSTM khó có lý do làm tốt hơn. Notebook LSTM cũ vẫn giữ trong `legacy/`.
+- **LSTM giữ đúng kiến trúc gốc** (TensorFlow/Keras, có sẵn trên Kaggle) và chạy ở §13.2. Không đưa LSTM vào benchmark gộp 30 đặc trưng vì chỉ khoảng 450 ngày phát triển mỗi mã, và LSTM gốc đã thua naive ở cả 5 mã.
 - **Matplotlib/Seaborn thay Plotly:** ảnh tĩnh hiển thị được trực tiếp trên GitHub README.
 
-## 7. Cách đọc các chỉ số
+## 8. Cách đọc các chỉ số
 
 | Chỉ số | Ý nghĩa | Kết quả chính |
 |---|---|---|
@@ -61,7 +76,7 @@ Một nhóm đầu tư hoặc quản lý rủi ro cần biết: (1) mô hình c�
 
 **Lưu ý quan trọng:** R² 0.081 nghe nhỏ, nhưng mục tiêu là |lợi suất| của một ngày, rất nhiễu. Trong tài chính, R² vài phần trăm trên dữ liệu ngày đã là tín hiệu có ý nghĩa nếu ổn định ngoài mẫu và có kiểm định.
 
-## 8. Lỗi thường gặp (và dự án đã tránh thế nào)
+## 9. Lỗi thường gặp (và dự án đã tránh thế nào)
 
 1. **Dùng thông tin cùng ngày làm đặc trưng** (lỗi của bản cũ: Close dự báo Adj Close). Đã dịch trễ mọi đặc trưng và viết test.
 2. **Chia ngẫu nhiên (shuffle) chuỗi thời gian.** Đã chia theo thời gian và walk-forward theo ngày.
@@ -72,15 +87,15 @@ Một nhóm đầu tư hoặc quản lý rủi ro cần biết: (1) mô hình c�
 7. **Dùng tin tức trước khi được công bố.** Hàm `align_news_to_trading_days` xử lý theo giờ đóng cửa 16:00 New York.
 8. **So sánh nhiều mô hình rồi chọn p-value nhỏ nhất.** Quy tắc "previous direction" có p = 0.043 nhưng không qua hiệu chỉnh Bonferroni cho 6 mô hình (0.05/6 ≈ 0.008).
 
-## 9. Hạn chế
+## 10. Hạn chế
 
 5 cổ phiếu công nghệ lớn còn tồn tại (selection và survivorship bias), khoảng 3 năm dữ liệu, một giai đoạn kiểm tra duy nhất là thị trường giá xuống, dữ liệu ngày (không intraday), không có dữ liệu tin tức có ngày tháng nên chưa kiểm chứng sentiment, backtest đơn giản hóa (phí cố định, không trượt giá, không thuế).
 
-## 10. Hướng cải tiến
+## 11. Hướng cải tiến
 
 Mở rộng dữ liệu (2010 đến nay, nhiều mã hơn, gồm cả mã bị hủy niêm yết), thêm GARCH và realized volatility từ dữ liệu intraday, thêm dữ liệu tin tức có ngày tháng để thử VADER/FinBERT, dùng purged/embargoed CV cho kỳ hạn dài, kiểm tra volatility targeting trên nhiều giai đoạn.
 
-## 11. Câu hỏi phỏng vấn và gợi ý trả lời
+## 12. Câu hỏi phỏng vấn và gợi ý trả lời
 
 **1. Dự án này làm gì?**
 Phân tích 5 cổ phiếu công nghệ 2020–2023 và kiểm tra nghiêm túc xem dự báo được gì. Kết luận: lợi suất và hướng đi ngày mai không thắng được random walk, nhưng biến động dự báo được (R² 0.081 ngoài mẫu) và dùng nó để định cỡ vị thế giảm được drawdown trong năm 2022.
@@ -139,16 +154,19 @@ Thêm dữ liệu dài hơn và nhiều mã hơn, so HAR với GARCH, dùng real
 **19. Kết quả "không thắng baseline" có phải dự án thất bại?**
 Không. Mục tiêu là đánh giá trung thực. Phát hiện rò rỉ dữ liệu, chứng minh bằng kiểm định rằng tín hiệu không tồn tại, và tìm ra đại lượng có thể dự báo được là kỹ năng quan trọng nhất của người làm dữ liệu trong tài chính.
 
-**20. Bạn đã đóng góp gì?**
-Xem mục 13 bên dưới.
+**20. LSTM của bạn có tốt không?**
+Tôi giữ đúng kiến trúc gốc, chỉ sửa scaler (trước đây fit trên cả tập test) và thêm baseline. Kết quả MAPE 2,13% so với 2,09% của naive, thua ở cả 5 mã. Với lookback 1 ngày, LSTM về cơ bản học cách lặp lại giá hôm qua; tương quan giá 0,97 trông rất đẹp nhưng naive cũng có 0,97.
 
-## 12. Giới thiệu dự án
+**21. Bạn đã đóng góp gì?**
+Xem mục 14 bên dưới.
 
-**60 giây.** "Đây là dự án đại học của tôi về dự báo cổ phiếu. Bản đầu báo cáo R² 0.9997, nhưng khi xem lại tôi phát hiện đó là rò rỉ dữ liệu: mô hình được cho giá đóng cửa của chính ngày cần dự báo. Tôi xây lại toàn bộ với walk-forward theo thời gian, chọn siêu tham số chỉ trên dữ liệu cũ, và so với random walk bằng kiểm định Diebold–Mariano. Trên 1,395 dự báo ngoài mẫu năm 2022, không mô hình nào, kể cả XGBoost và LightGBM, thắng được random walk về lợi suất hay hướng đi. Nhưng biến động thì dự báo được: một mô hình HAR đơn giản giải thích 8% phương sai, và dùng nó để định cỡ vị thế giúp giảm drawdown từ 46% xuống 30% trong năm 2022."
+## 13. Giới thiệu dự án
+
+**60 giây.** "Đây là dự án đại học của tôi về dự báo cổ phiếu. Bản đầu báo cáo R² 0.9997, nhưng khi xem lại tôi phát hiện đó là rò rỉ dữ liệu: mô hình được cho giá đóng cửa của chính ngày cần dự báo, còn LSTM thì fit scaler trên cả tập test. Tôi giữ nguyên Random Forest và LSTM gốc, chỉ sửa các lỗi đó: cả hai đều thua quy tắc 'giá mai bằng giá hôm nay'. Sau đó tôi mở rộng với walk-forward theo thời gian, chọn siêu tham số chỉ trên dữ liệu cũ, và so với random walk bằng kiểm định Diebold–Mariano. Trên 1,395 dự báo ngoài mẫu năm 2022, không mô hình nào, kể cả XGBoost và LightGBM, thắng được random walk về lợi suất hay hướng đi. Nhưng biến động thì dự báo được: một mô hình HAR đơn giản giải thích 8% phương sai, và dùng nó để định cỡ vị thế giúp giảm drawdown từ 46% xuống 30% trong năm 2022."
 
 **3 phút.** Thêm vào bản 60 giây theo thứ tự: (1) dữ liệu và EDA: 5 mã, đuôi dày, biến động theo cụm, tương quan trung bình 0.63 và tăng khi thị trường giảm; (2) cách chống leakage: đặc trưng trễ 1 ngày có test, walk-forward theo ngày, scaler trong pipeline; (3) phân tích vì sao classifier thất bại: học tỷ lệ 55.5% ngày tăng rồi gặp thị trường chỉ có 48.2% ngày tăng; (4) backtest có phí, kèm giới hạn: một giai đoạn, Sharpe không cải thiện vì lợi suất âm; (5) phần kỹ thuật: package Python, 6 truy vấn SQL, 31 test, notebook chạy trên Kaggle trong khoảng 80 giây.
 
-## 13. Trình bày đóng góp cá nhân trung thực
+## 14. Trình bày đóng góp cá nhân trung thực
 
 - Dự án gốc (bốn notebook, dữ liệu) là bài tập đại học của bạn, đưa lên GitHub ngày 15/11/2024. Hãy nói rõ bản gốc có lỗi rò rỉ dữ liệu.
 - Bản nâng cấp tháng 12/2026 được thực hiện với sự hỗ trợ của trợ lý AI (Claude) trong việc viết mã, chạy thí nghiệm và viết tài liệu. Hãy trung thực nếu được hỏi, và quan trọng hơn là bạn phải tự giải thích được từng quyết định ở các mục trên. Trước khi phỏng vấn, hãy tự chạy lại notebook, đọc `src/tfms/features.py` và `src/tfms/backtest.py`, và thử sửa một tham số (ví dụ `step_days`) để thấy kết quả thay đổi thế nào.

@@ -6,7 +6,7 @@ Status: the notebook has **not yet been run on Kaggle**. It was executed end to 
 2. **Create the notebook.** Kaggle → *Code* → *New notebook* → *File* → *Import notebook* → upload `notebooks/00_complete_analysis.ipynb` (or paste the GitHub URL of the file).
 3. **Attach the data.** *Add input* → your dataset. The loader searches every folder under `/kaggle/input/` for `AAPL.csv`, so the dataset name does not matter.
 4. **Settings.** Accelerator: none (CPU is enough). Internet: not needed.
-5. **Run All.** Expected runtime about 1.5–3 minutes on a Kaggle CPU (78 s on a 4-core machine locally). Outputs are written to `/kaggle/working/outputs/figures` and `/kaggle/working/outputs/metrics`.
-6. For a quick check, set `FAST = True` in section 5 (about 16 s locally).
+5. **Run All.** Expected runtime about 5–8 minutes on a Kaggle CPU (5 minutes on a 4-core machine locally; the original LSTM trained on 5 tickers takes most of it). Outputs are written to `/kaggle/working/outputs/figures` and `/kaggle/working/outputs/metrics`.
+6. For a quick check, set `FAST = True` in section 5 (LSTM trained for 10 epochs, smaller grids).
 
-If XGBoost or LightGBM are missing in a custom environment, those models are skipped with a printed message and the rest runs.
+If TensorFlow, XGBoost or LightGBM are missing in a custom environment, those models are skipped with a printed message and the rest runs.

@@ -13,7 +13,20 @@ On a strict walk-forward test (Jan 2022 – Feb 2023, 1,395 predictions per mode
 - **Next-day volatility:** a six-feature HAR-style regression explained 8.1% of the variance of absolute returns out of sample, against −3.6% for a constant forecast (Diebold–Mariano p = 0.001).
 - **Use of the signal:** a volatility-targeting rule cut the 2022 loss from −29.2% to −20.8% and the maximum drawdown from −46.4% to −30.4% compared with equal-weight buy-and-hold, after 10 bps costs. Strategies timed by the return or direction models lost more than buy-and-hold.
 
-Everything runs in one notebook, offline, in about 80 seconds on a CPU.
+The original Random Forest and LSTM are kept and re-run with their bugs fixed: neither beats the naive forecast. Everything runs in one notebook, offline, in about 5 minutes on a CPU.
+
+## What the original project did, and what changed
+
+The original project (first uploaded November 2024, kept unchanged in [`notebooks/legacy/`](notebooks/legacy/) apart from removing an API key) is the base of this rebuild. Every original component is still here, re-run with its bugs fixed, and the new work is added on top.
+
+| Original notebook | What it did | Kept as-is | Fixed | Result after the fix |
+|---|---|---|---|---|
+| `RFR__.ipynb` | Random Forest + GridSearchCV (`n_estimators` 100/200/300 × `min_samples_leaf` 1/5/10) on Open, High, Low, Close, Volume, date → `Adj Close`; reported R² ≈ 0.9997 | Model, grid, inputs, target | Inputs were from the **same day** as the target and the split was random → previous-day inputs, chronological 80/20 split, `TimeSeriesSplit` CV; also tried the same model on returns | MAPE 2.72% (price target) and 2.21% (return target) vs 2.09% for "tomorrow = today" |
+| `LSTM_.ipynb` | 2 × LSTM(50) + Dense, Adam, MSE, lookback 1, 100 epochs, on GOOG `Close`, 80/20 time split | Architecture, training settings, lookback, target, split | MinMaxScaler fitted on the **whole series** (test leak); first test day dropped; no baseline → scaler on training data only, run on all 5 tickers, compared with naive | MAPE 2.13% vs 2.09% naive; worse on all 5 tickers |
+| `correlation_analysis.ipynb` | Correlation between each method's single forecast and the actual close across 5 tickers (n = 5) | Comparing RFR, LSTM and actual prices by correlation | n = 5 → per ticker over 157 test days, on prices and on daily changes, next to naive | Price correlation 0.96–0.97 for every method **including naive**; change correlation LSTM 0.11, RF ≈ 0 |
+| `SA_.ipynb` | NewsAPI MSFT headlines scored with TextBlob, labelled positive/neutral/negative | TextBlob scoring and the original labelling rule (`original_label`) | Hard-coded API key → `NEWSAPI_KEY` env var; point-in-time alignment of headlines to trading days | Runs only with a key; no historical dated news, so no sentiment result is claimed |
+
+**Added on top:** data quality checks, financial EDA with statistical tests, SQL analytics, a pooled 30-feature benchmark (Linear/Ridge/RF/XGBoost/LightGBM) with walk-forward evaluation, direction classification, volatility forecasting, a cost-aware backtest, tests and CI.
 
 ## Business problem
 
@@ -23,6 +36,7 @@ Charts in which a predicted price line sits right on top of the actual line are 
 
 | # | Finding | Evidence (all in `reports/metrics/`) |
 |---|---|---|
+| 0 | The original Random Forest and LSTM, with leaks fixed, do not beat "tomorrow = today" | MAPE RF 2.72%, RF on returns 2.21%, LSTM 2.13% vs naive 2.09%, worse on every ticker — `original_models_fixed.csv` |
 | 1 | The original R² ≈ 0.9997 was leakage: same-day `Close` was a feature for same-day `Adj Close` | With only past data, the Random Forest scored below "yesterday's close" on all five tickers (R² 0.65–0.93 vs 0.87–0.98) — `leakage_audit.csv` |
 | 2 | Returns were not predictable | All models above the random-walk MAE; Linear Regression and Ridge significantly worse (DM p = 0.008, 0.044) — `return_regression.csv` |
 | 3 | Direction was not predictable | Accuracy 46–47%, AUC 0.465–0.470; development period 55.5% up days, test 48.2% — `direction_classification.csv` |
@@ -77,9 +91,13 @@ Full details: [`docs/methodology.md`](docs/methodology.md).
 
 ## Visualization gallery
 
-| Leakage audit | Return models vs random walk |
+| Leakage audit | Original RF and LSTM, fixed |
 |---|---|
-| ![Leakage](reports/figures/13_leakage_audit.png) | ![Regression](reports/figures/14_return_regression.png) |
+| ![Leakage](reports/figures/13_leakage_audit.png) | ![Original models](reports/figures/13b_original_models_fixed.png) |
+
+| Return models vs random walk | |
+|---|---|
+| ![Regression](reports/figures/14_return_regression.png) | |
 
 | Direction classifiers | Volatility forecast |
 |---|---|
@@ -104,9 +122,20 @@ Six reusable SQLite queries in [`sql/`](sql/), run inside the notebook and check
 | `05_volume_spikes.sql` | Trailing average excluding the current row, top-N per group |
 | `06_running_total_and_streaks.sql` | Running `SUM`, gaps-and-islands for winning streaks |
 
-## Model performance (test period, 1,395 predictions per model)
+## Model performance
 
-**Next-day return**
+**Original models, fixed** (chronological 80/20 split as in the original LSTM notebook; 29 June 2022 – 10 February 2023, 157 days per ticker, mean of 5 tickers)
+
+| Model | Price MAPE % | Price correlation | Daily-change correlation | Direction acc. % |
+|---|---|---|---|---|
+| Naive: tomorrow = today | **2.091** | 0.969 | 0 (by construction) | 51.5* |
+| LSTM, original architecture, scaler fixed | 2.133 | 0.970 | 0.109 | 48.4 |
+| Random Forest, original grid, return target | 2.207 | 0.968 | −0.018 | 48.3 |
+| Random Forest, original grid and target, leak fixed | 2.717 | 0.962 | 0.014 | 49.4 |
+
+\*The naive forecast predicts no change, which counts as "down", so its hit rate equals the share of down days.
+
+**Extension: pooled next-day return models** (walk-forward, Jan 2022 – Feb 2023, 1,395 predictions per model)
 
 | Model | MAE % | RMSE % | R² | Direction acc. % | DM vs naive (p) |
 |---|---|---|---|---|---|
@@ -165,16 +194,17 @@ TFMS/
 ├── data/raw/                     5 Yahoo Finance CSV files
 ├── notebooks/
 │   ├── 00_complete_analysis.ipynb   main notebook (Kaggle-ready, executed)
-│   └── legacy/                      original notebooks (API key removed)
+│   └── legacy/                      original notebooks, unchanged except the API key
 ├── src/tfms/                     data, features, models, backtest, metrics, strategy,
-│                                 analysis, sql, sentiment, pipeline, visualization
+│                                 analysis, sql, sentiment, pipeline, visualization,
+│                                 original (original RF/LSTM pipeline, fixed)
 ├── sql/                          6 SQLite queries
 ├── scripts/
 │   ├── build_notebook.py         builds the notebook from src + narrative
 │   ├── notebook_cells.py         notebook narrative and analysis cells
 │   ├── run_backtest.py           per-ticker price-forecast backtest (earlier stage)
 │   └── leakage_demo.py           reproduces the original R²
-├── tests/                        31 pytest tests
+├── tests/                        37 pytest tests
 ├── reports/
 │   ├── figures/  metrics/        outputs of the notebook
 │   ├── executive_summary.md
@@ -194,8 +224,8 @@ Not yet run on Kaggle; tested locally, including a run with only the CSV files p
 git clone https://github.com/huynd2174/TFMS.git && cd TFMS
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                                   # 31 tests
-jupyter notebook notebooks/00_complete_analysis.ipynb   # Run All, ~80 s
+pytest -q                                   # 37 tests
+jupyter notebook notebooks/00_complete_analysis.ipynb   # Run All, ~5 min on CPU (the LSTM takes most of it)
 TFMS_FAST=1 jupyter nbconvert --to notebook --execute notebooks/00_complete_analysis.ipynb  # quick check
 ```
 
