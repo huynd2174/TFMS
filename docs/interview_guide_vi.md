@@ -93,7 +93,7 @@ Một nhóm đầu tư hoặc quản lý rủi ro cần biết: (1) mô hình c�
 
 ## 11. Hướng cải tiến
 
-Mở rộng dữ liệu (2010 đến nay, nhiều mã hơn, gồm cả mã bị hủy niêm yết), thêm GARCH và realized volatility từ dữ liệu intraday, thêm dữ liệu tin tức có ngày tháng để thử VADER/FinBERT, dùng purged/embargoed CV cho kỳ hạn dài, kiểm tra volatility targeting trên nhiều giai đoạn.
+Mở rộng dữ liệu (2010 đến nay, nhiều mã hơn, gồm cả mã bị hủy niêm yết), thêm realized volatility từ dữ liệu intraday, thêm dữ liệu tin tức có ngày tháng để thử VADER/FinBERT, dùng purged/embargoed CV cho kỳ hạn dài, kiểm tra volatility targeting trên nhiều giai đoạn.
 
 ## 12. Câu hỏi phỏng vấn và gợi ý trả lời
 
@@ -149,13 +149,19 @@ Bảng báo cáo: lợi suất theo tháng và xếp hạng (CTE, ROW_NUMBER, LA
 Cố định seed, dữ liệu nằm trong repo, notebook chạy lại 2 lần cho kết quả giống hệt, chạy thêm trên pandas 2.2.3/scikit-learn 1.5.2 cũng giống (trừ Linear Regression lệch ở chữ số thứ 3), có CI.
 
 **18. Nếu có thêm thời gian bạn làm gì?**
-Thêm dữ liệu dài hơn và nhiều mã hơn, so HAR với GARCH, dùng realized volatility intraday, thử volatility targeting trên nhiều giai đoạn ngoài mẫu.
+Thêm dữ liệu dài hơn và nhiều mã hơn, dùng realized volatility intraday, thử volatility targeting trên nhiều giai đoạn ngoài mẫu.
 
 **19. Kết quả "không thắng baseline" có phải dự án thất bại?**
 Không. Mục tiêu là đánh giá trung thực. Phát hiện rò rỉ dữ liệu, chứng minh bằng kiểm định rằng tín hiệu không tồn tại, và tìm ra đại lượng có thể dự báo được là kỹ năng quan trọng nhất của người làm dữ liệu trong tài chính.
 
 **20. LSTM của bạn có tốt không?**
-Tôi giữ đúng kiến trúc gốc, chỉ sửa scaler (trước đây fit trên cả tập test) và thêm baseline. Kết quả MAPE 2,13% so với 2,09% của naive, thua ở cả 5 mã. Với lookback 1 ngày, LSTM về cơ bản học cách lặp lại giá hôm qua; tương quan giá 0,97 trông rất đẹp nhưng naive cũng có 0,97.
+Tôi giữ đúng kiến trúc gốc, chỉ sửa scaler (trước đây fit trên cả tập test) và thêm baseline. Kết quả MAPE 2,13% so với 2,09% của naive, thua ở cả 5 mã. Với lookback 1 ngày, LSTM về cơ bản học cách lặp lại giá hôm qua; tương quan giá 0,97 trông rất đẹp nhưng naive cũng có 0,97. Tôi còn kiểm tra hai việc: huấn luyện lại với 3 seed (cả 15 lần chạy đều có MAPE cao hơn naive, chênh giữa các seed dưới 0,01 điểm %), và kiểm định Diebold–Mariano theo từng mã (không mã nào khác biệt có ý nghĩa, p 0,13–0,89). Kết luận đúng là LSTM "không phân biệt được với việc chép giá hôm qua", chứ không phải "tệ hơn nhiều". Ngược lại, Random Forest gốc thua có ý nghĩa ở 4/5 mã.
+
+**20b. Sao không dùng GARCH cho biến động?**
+Tôi có so: GARCH(1,1) cho từng mã, ước lượng bằng maximum likelihood trên cửa sổ mở rộng, viết bằng numpy/scipy. GARCH thắng dự báo hằng số (R² 0,037, p = 0,041) và có độ bền α + β khoảng 0,94–1,00 như lý thuyết, nhưng mô hình HAR gộp 5 mã thắng GARCH (RMSE 1,944% so với 1,990%, p = 0,001), vì HAR dùng thêm biên độ trong ngày và biến động toàn thị trường.
+
+**20c. Backtest một giai đoạn thì tin được bao nhiêu?**
+Tôi dùng block bootstrap (khối 10 ngày, 2.000 lần lấy mẫu lại). Mức giảm drawdown của volatility targeting vững (khoảng tin cậy 95%: tốt hơn 7–26 điểm %), nhưng lợi thế về lợi nhuận thì không (−42 đến +24 điểm, dương trong 70% số lần). Nên tôi chỉ nói "giảm rủi ro trong giai đoạn này", không nói "lợi nhuận tốt hơn".
 
 **21. Bạn đã đóng góp gì?**
 Xem mục 14 bên dưới.
@@ -164,7 +170,7 @@ Xem mục 14 bên dưới.
 
 **60 giây.** "Đây là dự án đại học của tôi về dự báo cổ phiếu. Bản đầu báo cáo R² 0.9997, nhưng khi xem lại tôi phát hiện đó là rò rỉ dữ liệu: mô hình được cho giá đóng cửa của chính ngày cần dự báo, còn LSTM thì fit scaler trên cả tập test. Tôi giữ nguyên Random Forest và LSTM gốc, chỉ sửa các lỗi đó: cả hai đều thua quy tắc 'giá mai bằng giá hôm nay'. Sau đó tôi mở rộng với walk-forward theo thời gian, chọn siêu tham số chỉ trên dữ liệu cũ, và so với random walk bằng kiểm định Diebold–Mariano. Trên 1,395 dự báo ngoài mẫu năm 2022, không mô hình nào, kể cả XGBoost và LightGBM, thắng được random walk về lợi suất hay hướng đi. Nhưng biến động thì dự báo được: một mô hình HAR đơn giản giải thích 8% phương sai, và dùng nó để định cỡ vị thế giúp giảm drawdown từ 46% xuống 30% trong năm 2022."
 
-**3 phút.** Thêm vào bản 60 giây theo thứ tự: (1) dữ liệu và EDA: 5 mã, đuôi dày, biến động theo cụm, tương quan trung bình 0.63 và tăng khi thị trường giảm; (2) cách chống leakage: đặc trưng trễ 1 ngày có test, walk-forward theo ngày, scaler trong pipeline; (3) phân tích vì sao classifier thất bại: học tỷ lệ 55.5% ngày tăng rồi gặp thị trường chỉ có 48.2% ngày tăng; (4) backtest có phí, kèm giới hạn: một giai đoạn, Sharpe không cải thiện vì lợi suất âm; (5) phần kỹ thuật: package Python, 6 truy vấn SQL, 37 test, notebook đã chạy Run All trên Kaggle (CPU) trong khoảng 9,5 phút.
+**3 phút.** Thêm vào bản 60 giây theo thứ tự: (1) dữ liệu và EDA: 5 mã, đuôi dày, biến động theo cụm, tương quan trung bình 0.63 và tăng khi thị trường giảm; (2) cách chống leakage: đặc trưng trễ 1 ngày có test, walk-forward theo ngày, scaler trong pipeline; (3) phân tích vì sao classifier thất bại: học tỷ lệ 55.5% ngày tăng rồi gặp thị trường chỉ có 48.2% ngày tăng; (4) backtest có phí, kèm giới hạn: một giai đoạn, Sharpe không cải thiện vì lợi suất âm; (5) phần kỹ thuật: package Python, 6 truy vấn SQL, 40 test, notebook đã chạy Run All trên Kaggle (CPU) trong khoảng 9,5 phút.
 
 ## 14. Trình bày đóng góp cá nhân trung thực
 

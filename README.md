@@ -10,10 +10,10 @@ On a strict walk-forward test (Jan 2022 – Feb 2023, 1,395 predictions per mode
 
 - **Next-day returns:** none of six models, including tuned XGBoost and LightGBM, beat the random-walk forecast (MAE 2.21–2.28% vs 2.19%).
 - **Next-day direction:** classifiers reached 46–47% accuracy (ROC AUC < 0.5). They learned the 2020–21 bull-market base rate and kept predicting "up" in the 2022 bear market.
-- **Next-day volatility:** a six-feature HAR-style regression explained 8.1% of the variance of absolute returns out of sample, against −3.6% for a constant forecast (Diebold–Mariano p = 0.001).
-- **Use of the signal:** a volatility-targeting rule cut the 2022 loss from −29.2% to −20.8% and the maximum drawdown from −46.4% to −30.4% compared with equal-weight buy-and-hold, after 10 bps costs. Strategies timed by the return or direction models lost more than buy-and-hold.
+- **Next-day volatility:** a six-feature HAR-style regression explained 8.1% of the variance of absolute returns out of sample, against −3.6% for a constant forecast (Diebold–Mariano p = 0.001), and beat a per-ticker GARCH(1,1) benchmark (R² 0.037, DM p = 0.001).
+- **Use of the signal:** a volatility-targeting rule cut the 2022 loss from −29.2% to −20.8% and the maximum drawdown from −46.4% to −30.4% compared with equal-weight buy-and-hold, after 10 bps costs. A block bootstrap confirms the lower drawdown (95% interval 7–26 points better) but not a better return (−42 to +24 points). Strategies timed by the return or direction models lost more than buy-and-hold.
 
-The original Random Forest and LSTM are kept and re-run with their bugs fixed: neither beats the naive forecast. Everything runs in one notebook, offline, in about 5 minutes on a CPU.
+The original Random Forest and LSTM are kept and re-run with their bugs fixed: neither beats the naive forecast (the LSTM was trained with three seeds and is statistically indistinguishable from copying yesterday's price). Everything runs in one notebook, offline, in about 6–7 minutes on a CPU.
 
 ## What the original project did, and what changed
 
@@ -36,12 +36,12 @@ Charts in which a predicted price line sits right on top of the actual line are 
 
 | # | Finding | Evidence (all in `reports/metrics/`) |
 |---|---|---|
-| 0 | The original Random Forest and LSTM, with leaks fixed, do not beat "tomorrow = today" | MAPE RF 2.72%, RF on returns 2.21%, LSTM 2.13% vs naive 2.09%, worse on every ticker — `original_models_fixed.csv` |
+| 0 | The original Random Forest and LSTM, with leaks fixed, do not beat "tomorrow = today" | MAPE RF 2.72%, RF on returns 2.21%, LSTM 2.13% vs naive 2.09%, worse on every ticker. RF significantly worse on 4 of 5 tickers (DM, 5%); LSTM worse in all 15 ticker × seed runs but never significantly, i.e. it copies yesterday — `original_models_fixed.csv`, `lstm_seed_robustness.csv` |
 | 1 | The original R² ≈ 0.9997 was leakage: same-day `Close` was a feature for same-day `Adj Close` | With only past data, the Random Forest scored below "yesterday's close" on all five tickers (R² 0.65–0.93 vs 0.87–0.98) — `leakage_audit.csv` |
 | 2 | Returns were not predictable | All models above the random-walk MAE; Linear Regression and Ridge significantly worse (DM p = 0.008, 0.044) — `return_regression.csv` |
 | 3 | Direction was not predictable | Accuracy 46–47%, AUC 0.465–0.470; development period 55.5% up days, test 48.2% — `direction_classification.csv` |
-| 4 | Volatility was predictable | R² 0.081 vs −0.036, RMSE 1.94% vs 2.06% — `volatility_forecast.csv` |
-| 5 | Volatility targeting reduced bear-market losses | −20.8% vs −29.2% total return, −30.4% vs −46.4% max drawdown; Sharpe not improved (−1.03 vs −0.61) because returns were negative — `backtest_summary.csv` |
+| 4 | Volatility was predictable | R² 0.081 vs −0.036, RMSE 1.94% vs 2.06%; also beats GARCH(1,1) (R² 0.037, DM p = 0.001) — `volatility_forecast.csv` |
+| 5 | Volatility targeting reduced bear-market losses | −20.8% vs −29.2% total return, −30.4% vs −46.4% max drawdown; Sharpe not improved (−1.03 vs −0.61) because returns were negative. Bootstrap: drawdown gain robust, return gain not — `backtest_summary.csv`, `backtest_bootstrap_vol_targeting_vs_buy_hold.csv` |
 | 6 | Big tech offers little internal diversification | Mean pairwise correlation 0.63, higher when volatility is high — notebook §10.3 |
 | 7 | Returns have fat tails and volatility clusters | Excess kurtosis 2.6–6.1, Jarque–Bera p ≈ 0, Ljung–Box on squared returns p ≈ 0 for all tickers — `stationarity_autocorrelation.csv` |
 
@@ -168,6 +168,9 @@ Six reusable SQLite queries in [`sql/`](sql/), run inside the notebook and check
 | Rolling 20-day volatility | 1.457 | 1.985 | 0.042 | −2.54 (0.012) |
 | **HAR-style linear (6 features)** | **1.425** | **1.944** | **0.081** | −3.32 (0.001) |
 | LightGBM (30 features) | 1.434 | 1.945 | 0.080 | −3.51 (0.0005) |
+| GARCH(1,1) per ticker | 1.488 | 1.990 | 0.037 | −2.05 (0.041) |
+
+HAR-style linear vs GARCH(1,1): DM −3.24 (p = 0.001).
 
 **Backtest, Jan 2022 – Feb 2023, 10 bps per trade**
 
@@ -177,6 +180,8 @@ Six reusable SQLite queries in [`sql/`](sql/), run inside the notebook and check
 | Long/flat on LightGBM return forecast | −39.2 | 34.4 | −50.3 | −1.14 | 82.5 |
 | Long/flat on LightGBM direction | −45.6 | 34.2 | −55.0 | −1.43 | 81.1 |
 | Volatility targeting (20%) | −20.8 | 18.7 | −30.4 | −1.03 | 51.9 |
+
+Volatility targeting minus buy-and-hold, circular block bootstrap (10-day blocks, 2,000 resamples), 95% intervals: total return +8.4 points (−41.6 to +23.8), volatility −20.1 (−22.7 to −17.4), max drawdown +16.0 (+7.3 to +25.6).
 
 ## Recommendations
 
@@ -204,7 +209,7 @@ TFMS/
 │   ├── notebook_cells.py         notebook narrative and analysis cells
 │   ├── run_backtest.py           per-ticker price-forecast backtest (earlier stage)
 │   └── leakage_demo.py           reproduces the original R²
-├── tests/                        37 pytest tests
+├── tests/                        40 pytest tests
 ├── reports/
 │   ├── figures/  metrics/        outputs of the notebook
 │   ├── executive_summary.md
@@ -224,8 +229,8 @@ TFMS/
 git clone https://github.com/huynd2174/TFMS.git && cd TFMS
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                                   # 37 tests
-jupyter notebook notebooks/00_complete_analysis.ipynb   # Run All, ~5 min on CPU (the LSTM takes most of it)
+pytest -q                                   # 40 tests
+jupyter notebook notebooks/00_complete_analysis.ipynb   # Run All, ~6–7 min on CPU (the LSTM with 3 seeds takes most of it)
 TFMS_FAST=1 jupyter nbconvert --to notebook --execute notebooks/00_complete_analysis.ipynb  # quick check
 ```
 
@@ -245,7 +250,7 @@ After editing anything in `src/tfms/` or `scripts/notebook_cells.py`, run `pytho
 
 - Longer history and a broader universe including delisted stocks.
 - Dated financial news with VADER/FinBERT using the existing point-in-time alignment.
-- GARCH and realised-volatility (intraday) benchmarks for the volatility model.
+- Realised-volatility (intraday) benchmarks for the volatility model.
 - Purged and embargoed cross-validation for multi-day horizons.
 - Several out-of-sample windows for the volatility-targeting rule.
 

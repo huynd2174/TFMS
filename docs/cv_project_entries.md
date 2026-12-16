@@ -13,20 +13,20 @@ All numbers come from `reports/metrics/` (walk-forward test, Jan 2022 – Feb 20
 - Audited my original stock-forecasting project, traced its reported R² of 0.9997 to same-day data leakage, and re-ran the original Random Forest, LSTM and correlation analysis with the leaks fixed: none beat a naive "yesterday's close" forecast.
 - Analysed 3,913 ticker-days of 5 tech stocks (2020–2023) with Python and SQL (SQLite window functions, CTEs, gaps-and-islands), covering risk-return, drawdowns (up to −74%), correlation (mean 0.63) and volume patterns.
 - Built 15 publication-quality charts and an executive summary showing that big-tech diversification weakens in sell-offs and that volatility, not direction, is forecastable.
-- Simulated a volatility-targeting rule that reduced the 2022 bear-market loss from −29.2% to −20.8% and maximum drawdown from −46.4% to −30.4% versus buy-and-hold, after 10 bps costs.
+- Simulated a volatility-targeting rule that reduced the 2022 bear-market loss from −29.2% to −20.8% and maximum drawdown from −46.4% to −30.4% versus buy-and-hold, after 10 bps costs; a block bootstrap showed the drawdown reduction is robust but the return gain is not.
 
 ## Data Scientist version
 
-- Fixed the original Random Forest and LSTM (same-day inputs, scaler fitted on test data) and showed that, once fixed, both lose to a naive forecast on all 5 tickers (MAPE 2.72% and 2.13% vs 2.09%).
+- Fixed the original Random Forest and LSTM (same-day inputs, scaler fitted on test data) and showed that, once fixed, both lose to a naive forecast on all 5 tickers (MAPE 2.72% and 2.13% vs 2.09%; LSTM checked over 3 seeds and with Diebold–Mariano tests).
 - Extended the project into a leakage-free walk-forward benchmark of 13 models (Ridge, Random Forest, XGBoost, LightGBM, Logistic Regression and baselines) on 1,395 out-of-sample predictions, with hyperparameters tuned by time-series CV on earlier data only.
 - Showed with Diebold–Mariano and binomial tests that no model beat the random walk for next-day returns (MAE 2.21–2.28% vs 2.19%) or direction (accuracy 46–47%), and diagnosed the cause as a bull-to-bear base-rate shift (55.5% vs 48.2% up days).
-- Forecast next-day volatility with a 6-feature HAR-style regression, reaching out-of-sample R² 0.081 vs −0.036 for a constant forecast (DM p = 0.001), and explained it with permutation importance.
-- Engineered 30 technical and market features (RSI, MACD, Bollinger, ATR) with a unit test proving no feature uses future prices; 37 pytest tests in total.
+- Forecast next-day volatility with a 6-feature HAR-style regression, reaching out-of-sample R² 0.081 vs −0.036 for a constant forecast and 0.037 for a GARCH(1,1) benchmark (both DM p = 0.001), and explained it with permutation importance.
+- Engineered 30 technical and market features (RSI, MACD, Bollinger, ATR) with a unit test proving no feature uses future prices; 40 pytest tests in total.
 
 ## Data Engineer version
 
-- Restructured a notebook-only project into a tested Python package (12 modules, original models kept and fixed), SQL layer (6 SQLite queries verified against pandas) and a single Kaggle-ready notebook generated from the package, with a consistency check in CI.
-- Made the pipeline reproducible offline: automatic data discovery for Kaggle/local paths, fixed seeds, fast smoke-test mode, GitHub Actions running 31 tests and the notebook; identical results on two library stacks.
+- Restructured a notebook-only project into a tested Python package (13 modules, original models kept and fixed), SQL layer (6 SQLite queries verified against pandas) and a single Kaggle-ready notebook generated from the package, with a consistency check in CI.
+- Made the pipeline reproducible offline: automatic data discovery for Kaggle/local paths, fixed seeds, fast smoke-test mode, GitHub Actions running 40 tests and the notebook; identical results on two library stacks.
 - Removed a hard-coded API key and absolute local paths, and added point-in-time alignment logic so news data can only be used after it was published.
 
 ## LaTeX (matches the `\entry` / `\tech` macros of the current CV)
@@ -63,7 +63,7 @@ Data Engineer version:
 \tech{Python, SQLite, pytest, GitHub Actions, Jupyter}{github.com/huynd2174/TFMS}
 \begin{itemize}
     \item Refactored notebook-only code into a tested Python package, 6 SQL queries verified against pandas, and a Kaggle-ready notebook generated from the package with a CI consistency check.
-    \item Made the pipeline reproducible offline (path discovery, fixed seeds, smoke-test mode, 37 tests in CI) and removed a hard-coded API key and absolute local paths.
+    \item Made the pipeline reproducible offline (path discovery, fixed seeds, smoke-test mode, 40 tests in CI) and removed a hard-coded API key and absolute local paths.
     \item Implemented leakage controls (lagged features, date-based walk-forward, point-in-time news alignment) proven by unit tests.
 \end{itemize}
 ```
