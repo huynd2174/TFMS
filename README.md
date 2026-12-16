@@ -22,7 +22,7 @@ The original project (first uploaded November 2024, kept unchanged in [`notebook
 | Original notebook | What it did | Kept as-is | Fixed | Result after the fix |
 |---|---|---|---|---|
 | `RFR__.ipynb` | Random Forest + GridSearchCV (`n_estimators` 100/200/300 × `min_samples_leaf` 1/5/10) on Open, High, Low, Close, Volume, date → `Adj Close`; reported R² ≈ 0.9997 | Model, grid, inputs, target | Inputs were from the **same day** as the target and the split was random → previous-day inputs, chronological 80/20 split, `TimeSeriesSplit` CV; also tried the same model on returns | MAPE 2.72% (price target) and 2.21% (return target) vs 2.09% for "tomorrow = today" |
-| `LSTM_.ipynb` | 2 × LSTM(50) + Dense, Adam, MSE, lookback 1, 100 epochs, on GOOG `Close`, 80/20 time split | Architecture, training settings, lookback, target, split | MinMaxScaler fitted on the **whole series** (test leak); first test day dropped; no baseline → scaler on training data only, run on all 5 tickers, compared with naive | MAPE 2.13% vs 2.09% naive; worse on all 5 tickers |
+| `LSTM_.ipynb` | 2 × LSTM(50) + Dense, Adam, MSE, lookback 1, 100 epochs, on GOOG `Close`, 80/20 time split | Architecture, training settings, lookback, target, split | MinMaxScaler fitted on the **whole series** (test leak); first test day dropped; no baseline → scaler on training data only, run on all 5 tickers, compared with naive | MAPE 2.13% vs 2.09% naive; no ticker significantly different (3 seeds, DM test) |
 | `correlation_analysis.ipynb` | Correlation between each method's single forecast and the actual close across 5 tickers (n = 5) | Comparing RFR, LSTM and actual prices by correlation | n = 5 → per ticker over 157 test days, on prices and on daily changes, next to naive | Price correlation 0.96–0.97 for every method **including naive**; change correlation LSTM 0.11, RF ≈ 0 |
 | `SA_.ipynb` | NewsAPI MSFT headlines scored with TextBlob, labelled positive/neutral/negative | TextBlob scoring and the original labelling rule (`original_label`) | Hard-coded API key → `NEWSAPI_KEY` env var; point-in-time alignment of headlines to trading days | Runs only with a key; no historical dated news, so no sentiment result is claimed |
 
@@ -36,7 +36,7 @@ Charts in which a predicted price line sits right on top of the actual line are 
 
 | # | Finding | Evidence (all in `reports/metrics/`) |
 |---|---|---|
-| 0 | The original Random Forest and LSTM, with leaks fixed, do not beat "tomorrow = today" | MAPE RF 2.72%, RF on returns 2.21%, LSTM 2.13% vs naive 2.09%, worse on every ticker. RF significantly worse on 4 of 5 tickers (DM, 5%); LSTM worse in all 15 ticker × seed runs but never significantly, i.e. it copies yesterday — `original_models_fixed.csv`, `lstm_seed_robustness.csv` |
+| 0 | The original Random Forest and LSTM, with leaks fixed, do not beat "tomorrow = today" | MAPE RF 2.72%, RF on returns 2.21%, LSTM 2.13% vs naive 2.09% (mean of 5 tickers). RF significantly worse on 4 of 5 tickers (DM, 5%); LSTM worse on average for every seed but never significantly on any ticker, i.e. it copies yesterday — `original_models_fixed.csv`, `lstm_seed_robustness.csv` |
 | 1 | The original R² ≈ 0.9997 was leakage: same-day `Close` was a feature for same-day `Adj Close` | With only past data, the Random Forest scored below "yesterday's close" on all five tickers (R² 0.65–0.93 vs 0.87–0.98) — `leakage_audit.csv` |
 | 2 | Returns were not predictable | All models above the random-walk MAE; Linear Regression and Ridge significantly worse (DM p = 0.008, 0.044) — `return_regression.csv` |
 | 3 | Direction was not predictable | Accuracy 46–47%, AUC 0.465–0.470; development period 55.5% up days, test 48.2% — `direction_classification.csv` |
@@ -221,7 +221,7 @@ TFMS/
 
 ## How to run on Kaggle
 
-**Tested on Kaggle** (private notebook, CPU, no internet, 16 Dec 2026): Run All finished in 566 s with only the CSV dataset attached. Steps in [`docs/kaggle_guide.md`](docs/kaggle_guide.md): upload `data/raw/*.csv` as a dataset, import the notebook, attach the dataset, Run All (CPU, no internet, no API key).
+**Tested on Kaggle** (private notebook, CPU, no internet, 16 Dec 2026): Run All finished in 745 s with only the CSV dataset attached. Steps in [`docs/kaggle_guide.md`](docs/kaggle_guide.md): upload `data/raw/*.csv` as a dataset, import the notebook, attach the dataset, Run All (CPU, no internet, no API key).
 
 ## How to run locally
 
@@ -230,13 +230,13 @@ git clone https://github.com/huynd2174/TFMS.git && cd TFMS
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pytest -q                                   # 40 tests
-jupyter notebook notebooks/00_complete_analysis.ipynb   # Run All, ~6–7 min on CPU (the LSTM with 3 seeds takes most of it)
+jupyter notebook notebooks/00_complete_analysis.ipynb   # Run All, ~6–7 min locally, ~12.5 min on a Kaggle CPU (the LSTM with 3 seeds takes most of it)
 TFMS_FAST=1 jupyter nbconvert --to notebook --execute notebooks/00_complete_analysis.ipynb  # quick check
 ```
 
 After editing anything in `src/tfms/` or `scripts/notebook_cells.py`, run `python scripts/build_notebook.py` (a test fails if the notebook is out of date).
 
-**Test status:** tested locally with the full dataset (Python 3.13; pandas 3.1.2 / scikit-learn 1.10, and again with pandas 2.2.3 / scikit-learn 1.5.2, same results except Linear Regression MAE 2.275% vs 2.281%). Tested on Kaggle (Python 3.13.18, pandas 2.3.3, CPU): all metrics match the local run except the LSTM's MAPE (2.12% vs 2.13%), because TensorFlow training is not bit-for-bit reproducible across machines; it still loses to the naive forecast.
+**Test status:** tested locally with the full dataset (Python 3.13; pandas 3.1.2 / scikit-learn 1.10, and again with pandas 2.2.3 / scikit-learn 1.5.2, same results except Linear Regression MAE 2.275% vs 2.281%). Tested on Kaggle (Python 3.13.18, pandas 2.3.3, CPU): all metrics match the local run except the LSTM, because TensorFlow training is not bit-for-bit reproducible across machines: mean MAPE 2.12–2.18% across seeds on Kaggle vs 2.13% locally, still above naive on average and never significantly different from it on any ticker.
 
 ## Limitations
 

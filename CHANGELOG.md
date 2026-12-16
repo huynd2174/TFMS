@@ -3,8 +3,8 @@
 ## 1.1.0 (December 2026): self-review fixes
 
 ### Added
-- **LSTM seed robustness:** the original LSTM is trained with three seeds (`lstm_seed_robustness.csv`); all 15 ticker × seed runs have a higher MAPE than the naive forecast.
-- **Diebold–Mariano tests for the original models** against the naive forecast, per ticker (`dm_p_vs_naive` in `original_models_fixed.csv`). The Random Forest is significantly worse on 4 of 5 tickers; the LSTM is never significantly different from naive.
+- **LSTM seed robustness:** the original LSTM is trained with three seeds (`lstm_seed_robustness.csv`); averaged over tickers every seed is above naive on both machines tested; per ticker the ranking depends on the machine (TensorFlow is not bit-for-bit reproducible).
+- **Diebold–Mariano tests for the original models** against the naive forecast, per ticker (`dm_p_vs_naive` in `original_models_fixed.csv`). The Random Forest is significantly worse on 4 of 5 tickers; the LSTM is never significantly different from naive (local and Kaggle runs).
 - **GARCH(1,1) volatility benchmark** (`src/tfms/garch.py`, numpy/scipy only, per-ticker MLE on expanding windows). It beats the constant forecast (R² 0.037) but loses to the HAR-style model (DM p = 0.001).
 - **Block bootstrap of the backtest** (`block_bootstrap_difference`): the drawdown reduction of volatility targeting is robust, the return gain is not.
 - 3 tests (GARCH parameter recovery and no look-ahead, bootstrap, notebook checks): 40 in total.

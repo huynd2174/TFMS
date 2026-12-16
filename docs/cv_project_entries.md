@@ -17,7 +17,7 @@ All numbers come from `reports/metrics/` (walk-forward test, Jan 2022 – Feb 20
 
 ## Data Scientist version
 
-- Fixed the original Random Forest and LSTM (same-day inputs, scaler fitted on test data) and showed that, once fixed, both lose to a naive forecast on all 5 tickers (MAPE 2.72% and 2.13% vs 2.09%; LSTM checked over 3 seeds and with Diebold–Mariano tests).
+- Fixed the original Random Forest and LSTM (same-day inputs, scaler fitted on test data) and showed that, once fixed, both lose to a naive forecast (mean MAPE 2.72% and 2.13% vs 2.09%); Diebold–Mariano tests over 3 LSTM seeds showed the RF is significantly worse and the LSTM indistinguishable from naive.
 - Extended the project into a leakage-free walk-forward benchmark of 13 models (Ridge, Random Forest, XGBoost, LightGBM, Logistic Regression and baselines) on 1,395 out-of-sample predictions, with hyperparameters tuned by time-series CV on earlier data only.
 - Showed with Diebold–Mariano and binomial tests that no model beat the random walk for next-day returns (MAE 2.21–2.28% vs 2.19%) or direction (accuracy 46–47%), and diagnosed the cause as a bull-to-bear base-rate shift (55.5% vs 48.2% up days).
 - Forecast next-day volatility with a 6-feature HAR-style regression, reaching out-of-sample R² 0.081 vs −0.036 for a constant forecast and 0.037 for a GARCH(1,1) benchmark (both DM p = 0.001), and explained it with permutation importance.
@@ -37,7 +37,7 @@ Data Scientist version (recommended for DS / Applied AI roles):
 \entry{Financial Market Analytics and ML for Stock Trend Forecasting}{Nov 2024; rebuilt Dec 2026}
 \tech{Python, scikit-learn, XGBoost, LightGBM, statsmodels, SQLite, pytest}{github.com/huynd2174/TFMS}
 \begin{itemize}
-    \item Fixed the original Random Forest and LSTM (same-day inputs, scaler fitted on test data; reported $R^2 = 0.9997$); once fixed, both lost to a naive forecast on all 5 tickers (MAPE 2.72\% and 2.13\% vs 2.09\%).
+    \item Fixed the original Random Forest and LSTM (same-day inputs, scaler fitted on test data; reported $R^2 = 0.9997$); once fixed, both lost to a naive forecast (MAPE 2.72\% and 2.13\% vs 2.09\%), checked with Diebold--Mariano tests and 3 LSTM seeds.
     \item Extended it to a walk-forward benchmark of 13 models (incl. XGBoost, LightGBM) on 1{,}395 out-of-sample predictions, tuning only on earlier data.
     \item Showed with Diebold--Mariano and binomial tests that no model beat the random walk for next-day returns (MAE 2.21--2.28\% vs 2.19\%) or direction (46--47\% accuracy), and traced the failure to a bull-to-bear base-rate shift.
     \item Forecast next-day volatility with a HAR-style model (out-of-sample $R^2$ 0.081 vs $-0.036$, DM $p = 0.001$); a volatility-targeting simulation cut the 2022 drawdown from $-46.4\%$ to $-30.4\%$ after costs.

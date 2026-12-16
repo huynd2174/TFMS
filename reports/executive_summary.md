@@ -4,7 +4,7 @@
 
 | Finding | Evidence |
 |---|---|
-| The original Random Forest and LSTM, re-run with only their bugs fixed, do not beat "tomorrow = today" | Price MAPE: RF 2.72%, RF on returns 2.21%, LSTM 2.13% vs naive 2.09%, worse on all 5 tickers (test 29 Jun 2022 – 10 Feb 2023) |
+| The original Random Forest and LSTM, re-run with only their bugs fixed, do not beat "tomorrow = today" | Price MAPE: RF 2.72%, RF on returns 2.21%, LSTM 2.13% vs naive 2.09% (test 29 Jun 2022 – 10 Feb 2023). RF significantly worse on 4 of 5 tickers; LSTM statistically indistinguishable from naive (3 seeds, Diebold–Mariano) |
 | The original R² ≈ 0.9997 was data leakage | Same-day `Close` used to predict `Adj Close`. With only past data the Random Forest scored below "yesterday's close" for all five tickers (R² 0.65–0.93 vs 0.87–0.98) |
 | Next-day returns were not predictable | All six models had higher MAE than the zero-return forecast (2.21–2.28% vs 2.19%); Linear Regression and Ridge significantly worse (Diebold–Mariano p = 0.008, 0.044) |
 | Next-day direction was not predictable | ML classifiers 46–47% accuracy, ROC AUC 0.465–0.470; they predicted "up" on 79–88% of days learned from a 55.5%-up development period, while the test period had 48.2% up days |

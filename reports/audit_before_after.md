@@ -33,9 +33,9 @@ Self-assessment by the upgrade, using the rubric requested for the portfolio rev
 |---|---|---|---|---|
 | Data Analysis | 25 | 4 | 21 | Full financial EDA with statistical tests; universe is small (5 stocks, 3 years) |
 | Business Understanding | 15 | 3 | 11 | Clear risk-management framing and recommendations; no real portfolio constraints or client context |
-| Technical Implementation | 15 | 4 | 13 | Leakage-free pipeline, tuned models, significance tests; no intraday or GARCH comparison yet |
+| Technical Implementation | 15 | 4 | 14 | Leakage-free pipeline, tuned models, significance tests, GARCH(1,1) benchmark, block bootstrap of the backtest; no intraday data |
 | Data Visualization | 15 | 4 | 12 | 15 consistent, annotated figures; static only (no interactive dashboard) |
-| Reproducibility | 10 | 2 | 8 | Seeds, offline data, tests, CI, two library stacks; Run All tested on Kaggle (566 s, CPU) |
+| Reproducibility | 10 | 2 | 9 | Seeds, offline data, 40 tests, CI, two library stacks, Run All tested on Kaggle (745 s, CPU); LSTM varies across machines, documented and tested over 3 seeds |
 | Documentation | 10 | 4 | 9 | English README, methodology, data dictionary, Kaggle guide, Vietnamese interview guide |
 | Portfolio Value | 10 | 2 | 8 | Strong honest-evaluation story; headline result is "volatility yes, direction no", which needs explaining in interviews |
-| **Total** | **100** | **23** | **82** | |
+| **Total** | **100** | **23** | **84** | |
