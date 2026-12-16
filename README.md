@@ -216,7 +216,7 @@ TFMS/
 
 ## How to run on Kaggle
 
-Not yet run on Kaggle; tested locally, including a run with only the CSV files present. Steps in [`docs/kaggle_guide.md`](docs/kaggle_guide.md): upload `data/raw/*.csv` as a dataset, import the notebook, attach the dataset, Run All (CPU, no internet, no API key).
+**Tested on Kaggle** (private notebook, CPU, no internet, 16 Dec 2026): Run All finished in 566 s with only the CSV dataset attached. Steps in [`docs/kaggle_guide.md`](docs/kaggle_guide.md): upload `data/raw/*.csv` as a dataset, import the notebook, attach the dataset, Run All (CPU, no internet, no API key).
 
 ## How to run locally
 
@@ -231,7 +231,7 @@ TFMS_FAST=1 jupyter nbconvert --to notebook --execute notebooks/00_complete_anal
 
 After editing anything in `src/tfms/` or `scripts/notebook_cells.py`, run `python scripts/build_notebook.py` (a test fails if the notebook is out of date).
 
-**Test status:** tested locally with the full dataset (Python 3.13; pandas 3.1.2 / scikit-learn 1.10, and again with pandas 2.2.3 / scikit-learn 1.5.2, same results except Linear Regression MAE 2.275% vs 2.281%). Not yet tested on Kaggle.
+**Test status:** tested locally with the full dataset (Python 3.13; pandas 3.1.2 / scikit-learn 1.10, and again with pandas 2.2.3 / scikit-learn 1.5.2, same results except Linear Regression MAE 2.275% vs 2.281%). Tested on Kaggle (Python 3.13.18, pandas 2.3.3, CPU): all metrics match the local run except the LSTM's MAPE (2.12% vs 2.13%), because TensorFlow training is not bit-for-bit reproducible across machines; it still loses to the naive forecast.
 
 ## Limitations
 
