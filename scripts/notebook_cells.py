@@ -63,7 +63,7 @@ The goal of this notebook is an honest, reproducible answer, not a profitable-lo
 | Q4 | Why did the original model report R² ≈ 0.9997, and how do the original Random Forest and LSTM perform once fixed? | §13.1–13.2 |
 | Q5 | Can ML models beat a naive baseline at forecasting next-day returns or direction? | §13.3–13.4 |
 | Q6 | Is next-day volatility forecastable, and by how much? | §13.5 |
-| Q7 | Would any of these signals have improved a simple long-only strategy after costs? | §14 |
+| Q7 | Would any of these signals have improved a simple long-only strategy after costs, in more than one market regime? | §14–14.2 |
 """),
 ("md", r"""
 ## 4. Dataset description
@@ -928,6 +928,55 @@ Its Sharpe ratio (−1.03) is nevertheless *lower* than buy-and-hold's (−0.61)
 
 **Limitations of this backtest.** One test period of about 13 months, one sector, five hand-picked stocks that all survived (selection and survivorship bias), close-to-close execution with a flat cost, no taxes, no borrowing, and a bear-market test window that flatters any strategy that holds less stock. A lower drawdown in one bear market is not evidence of higher long-run returns, and nothing here should be read as investment advice.
 """),
+("md", r"""
+### 14.2 Does volatility targeting hold up outside one bear market? (Q7)
+
+The backtest above covers a single bear market, which flatters any rule that holds less stock. Here the HAR volatility model is re-run walk-forward from January 2021 (trained only on earlier dates), so the same rules can be judged in the 2021 bull market as well. A second, model-free rule is added: the classic version of volatility targeting that sizes positions by the **trailing 20-day volatility** (weight = 20% / trailing annualised volatility, capped at 1). Both rules and the windows are fixed in advance; nothing is tuned on these results.
+"""),
+("code", r"""
+t0 = time.time()
+vt_win, vt_win_daily = run_vol_targeting_windows(feat, cfg)
+vt_win.to_csv(METRIC_DIR / "vol_targeting_by_window.csv", index=False)
+vt_win_daily.to_csv(METRIC_DIR / "vol_targeting_daily_2021_2023.csv")
+vt_boot = block_bootstrap_difference(vt_win_daily["vol_target_har_forecast"], vt_win_daily["vol_target_rolling_20d"],
+                                     block=10, n_boot=300 if FAST else 2000, seed=SEED)
+vt_boot.to_csv(METRIC_DIR / "bootstrap_har_vs_rolling_vol_target.csv")
+print(f"done in {time.time() - t0:.0f}s")
+display(vt_win.pivot_table(index="strategy", columns="window", values=["total_return_pct", "sharpe", "max_drawdown_pct"], sort=False).round(2))
+print("\nHAR-sized minus rolling-20d-sized volatility targeting, 2021 - Feb 2023 (block bootstrap):")
+vt_boot.round(3)
+"""),
+("code", r"""
+eqw = (1 + vt_win_daily).cumprod()
+ddw = eqw / eqw.cummax() - 1
+names = {"buy_and_hold_equal_weight": "Buy-and-hold", "vol_target_har_forecast": "Vol targeting, HAR forecast",
+         "vol_target_rolling_20d": "Vol targeting, trailing 20-day vol"}
+colw = {"buy_and_hold_equal_weight": NEUTRAL, "vol_target_har_forecast": HIGHLIGHT, "vol_target_rolling_20d": PALETTE[2]}
+fig, axes = plt.subplots(2, 1, figsize=(12, 7.5), sharex=True, gridspec_kw={"height_ratios": [1.6, 1]})
+for c in eqw.columns:
+    ls = "--" if c.startswith("buy") else "-"
+    axes[0].plot(eqw.index, eqw[c], color=colw[c], lw=1.9, ls=ls)
+    axes[1].plot(ddw.index, ddw[c], color=colw[c], lw=1.6, ls=ls)
+for ax in axes:
+    ax.axvspan(pd.Timestamp("2022-01-01"), eqw.index[-1], color=MUTED, alpha=0.12, lw=0)
+for x0, txt in [("2021-01-15", "2021: bull market"), ("2022-01-15", "2022 – Feb 2023: bear market")]:
+    axes[0].text(pd.Timestamp(x0), 0.04, txt, fontsize=9, va="bottom", color=NEUTRAL, transform=axes[0].get_xaxis_transform())
+axes[0].set_ylabel("Growth of $1 (after 10 bps costs)")
+axes[0].set_title("Volatility targeting across a bull and a bear market: the simple rule did better than the model")
+axes[0].set_xlim(eqw.index[0], eqw.index[-1] + pd.Timedelta(days=150))
+label_line_ends(axes[0], [(eqw[c].iloc[-1], f"{names[c]}  {eqw[c].iloc[-1] - 1:+.0%}") for c in eqw.columns],
+                eqw.index[-1], min_gap=0.05, fontsize=9)
+axes[1].set_ylabel("Drawdown"); pct_axis(axes[1]); axes[1].set_title("Both rules roughly halve the drawdown")
+fig.tight_layout(); save(fig, "20_vol_targeting_two_regimes", FIG_DIR); plt.show()
+"""),
+("md", r"""
+**What we found (Q7, robustness).**
+
+* **Volatility targeting itself held up in both regimes.** In the 2021 bull market it gave up return (+29% to +33% vs +43% for buy-and-hold) but cut volatility by about a third and the maximum drawdown from −14.7% to about −8.5%, with a higher Sharpe ratio (1.75–1.88 vs 1.66). Over the whole period January 2021 – February 2023, buy-and-hold ended flat (+1.0%, maximum drawdown −46.4%), the trailing-volatility rule ended +11.7% with a −26.5% drawdown and a Sharpe of 0.39 against 0.18.
+* **But the better forecast did not make the better rule.** Although the HAR model forecasts volatility significantly better than a constant (§13.5), sizing positions with it did *worse* than the plain trailing 20-day volatility in both windows: −9.8 percentage points of return over the whole period (bootstrap 95% interval −20.1 to −2.7) and a lower Sharpe ratio (interval −0.44 to −0.08). The HAR weights change about three times as much from day to day (turnover 0.067 vs 0.021), and the gap remains even with zero trading costs, so the extra day-to-day responsiveness of the forecast added noise to the positions rather than value.
+
+**Lesson.** A statistically better forecast is not automatically a better decision. For position sizing, a smooth, simple risk estimate was at least as useful as the model; the model's value is in measuring and monitoring risk, not in trading on it.
+"""),
 # ============================================================================ sentiment
 ("md", r"""
 ### 14.1 The original sentiment analysis
@@ -961,6 +1010,16 @@ aligned[["published_at", "note", "usable_for"]]
 ("md", r"""
 The headline published before Tuesday's close may be used to forecast Wednesday's return; the one published after the close only Thursday's; the Saturday headline only Tuesday of the next week (known at Monday's close). Illustrative timestamps only.
 """),
+("md", r"""
+### 14.3 Interactive dashboard
+
+The main results are also written to a one-page interactive HTML dashboard (`dashboard.html` in the output folder; plotly is pre-installed on Kaggle). It reads the metric files saved above, so it shows exactly the notebook's numbers: growth of $1 per stock, the original models against naive, every forecasting model against its benchmark, and volatility targeting across both market regimes.
+"""),
+("code", r"""
+dash_path = build_dashboard(METRIC_DIR, DATA_DIR, OUT_DIR / "dashboard.html")
+if dash_path is not None:
+    print(f"Dashboard written to {show_path(dash_path)} ({dash_path.stat().st_size / 1024:.0f} KB)")
+"""),
 # ============================================================================ 15-19
 ("md", r"""
 ## 15. Key findings
@@ -970,7 +1029,7 @@ The headline published before Tuesday's close may be used to forecast Wednesday'
 3. **Next-day returns were not predictable from price, volume and technical indicators.** Six models, including tuned XGBoost and LightGBM, all had higher error than the zero-return forecast (MAE 2.21–2.28% vs 2.19%) on 1,395 walk-forward predictions; Linear Regression and Ridge were significantly worse.
 4. **Next-day direction was not predictable either.** No ML classifier beat 50% accuracy (46–47%, ROC AUC < 0.5); the models carried the bull-market base rate (55.5% up days) into a bear-market test period (48.2% up days).
 5. **Volatility was predictable.** A six-feature HAR-style regression explained 8.1% of next-day absolute-return variance out of sample and significantly beat the constant forecast (Diebold–Mariano p = 0.001).
-6. **Risk management is where the signal is useful.** In the 2022–2023 test period, volatility targeting cut the loss from −29.2% to −20.8% and the maximum drawdown from −46.4% to −30.4%; long/flat rules based on return and direction models lost more than buy-and-hold after costs.
+6. **Risk management is where the signal is useful.** In the 2022–2023 test period, volatility targeting cut the loss from −29.2% to −20.8% and the maximum drawdown from −46.4% to −30.4%; long/flat rules based on return and direction models lost more than buy-and-hold after costs. Re-run from January 2021, volatility targeting also halved the drawdown in the 2021 bull market, but the simple rule sized by trailing 20-day volatility beat the rule sized by the HAR forecast (+11.7% vs +1.9% over 2021 – Feb 2023): a better forecast is not automatically a better decision.
 7. **Big tech moves together.** Average pairwise correlation is 0.63 and rises in sell-offs, limiting diversification within the sector.
 """),
 ("md", r"""
@@ -980,7 +1039,7 @@ For an investment or risk team using models like these:
 
 * **Benchmark every forecast against the random walk** and report Diebold–Mariano or similar tests. Reject any price-level R² as evidence of skill.
 * **Use daily price-based ML for risk, not for direction.** Volatility forecasts are suitable inputs for position sizing, stop distances, VaR limits and option-hedging budgets.
-* **Size positions by forecast volatility** (volatility targeting) when the goal is a steadier drawdown profile; validate it over several market cycles before using it with real money.
+* **Size positions by volatility** (volatility targeting) when the goal is a steadier drawdown profile, starting from the simple trailing-volatility rule; any model-driven sizing must beat that rule, not just buy-and-hold, and should be validated over more market cycles before use with real money.
 * **Treat regime shifts as the default.** Retrain on a schedule (walk-forward) and monitor base rates; a classifier's 'up' share drifting far from the realised share is an early warning.
 * **Diversify beyond one sector**: correlations among these five stocks rise exactly in sell-offs.
 

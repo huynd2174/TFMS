@@ -2,7 +2,7 @@ model,params,cv_score
 logistic_regression,{'C': 0.01},-0.7009612783450301
 logistic_regression,{'C': 0.1},-0.7083525646296254
 logistic_regression,{'C': 1.0},-0.7138677418235878
-random_forest,"{'min_samples_leaf': 20, 'max_features': 0.3}",-0.7128266747235614
+random_forest,"{'min_samples_leaf': 20, 'max_features': 0.3}",-0.7128266747235613
 random_forest,"{'min_samples_leaf': 20, 'max_features': 0.6}",-0.7142853860545502
 random_forest,"{'min_samples_leaf': 50, 'max_features': 0.3}",-0.7057050089201911
 random_forest,"{'min_samples_leaf': 50, 'max_features': 0.6}",-0.7090735543893685
