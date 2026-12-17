@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (December 2026): second market regime and interactive dashboard
+
+### Added
+- **Volatility targeting in a second regime** (`run_vol_targeting_windows`, notebook §14.2): the HAR model is re-run walk-forward from January 2021 so the rules are judged in the 2021 bull market as well as the 2022 bear market.
+- **Model-free benchmark rule** (`rolling_vol_weights`): position size from trailing 20-day volatility. It beat the HAR-forecast rule in both windows (+11.7% vs +1.9% over 2021 – Feb 2023; bootstrap 95% interval for the gap −20.1 to −2.7 points), even with zero costs.
+- **Interactive dashboard** (`src/tfms/dashboard.py`, `reports/dashboard.html`, notebook §14.3), built from the saved metric files; optional plotly dependency.
+- 3 tests (rolling weights, walk-forward windows, dashboard): 43 in total.
+
 ## 1.1.0 (December 2026): self-review fixes
 
 ### Added

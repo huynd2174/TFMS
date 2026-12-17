@@ -12,6 +12,7 @@ On a strict walk-forward test (Jan 2022 – Feb 2023, 1,395 predictions per mode
 - **Next-day direction:** classifiers reached 46–47% accuracy (ROC AUC < 0.5). They learned the 2020–21 bull-market base rate and kept predicting "up" in the 2022 bear market.
 - **Next-day volatility:** a six-feature HAR-style regression explained 8.1% of the variance of absolute returns out of sample, against −3.6% for a constant forecast (Diebold–Mariano p = 0.001), and beat a per-ticker GARCH(1,1) benchmark (R² 0.037, DM p = 0.001).
 - **Use of the signal:** a volatility-targeting rule cut the 2022 loss from −29.2% to −20.8% and the maximum drawdown from −46.4% to −30.4% compared with equal-weight buy-and-hold, after 10 bps costs. A block bootstrap confirms the lower drawdown (95% interval 7–26 points better) but not a better return (−42 to +24 points). Strategies timed by the return or direction models lost more than buy-and-hold.
+- **Second market regime:** over January 2021 – February 2023 (a bull year and a bear year) volatility targeting again roughly halved the drawdown, but the classic rule sized by trailing 20-day volatility beat the rule sized by the HAR forecast (+11.7% vs +1.9%, bootstrap 95% interval for the gap −20.1 to −2.7 points): a statistically better forecast did not make a better trading rule.
 
 The original Random Forest and LSTM are kept and re-run with their bugs fixed: neither beats the naive forecast (the LSTM was trained with three seeds and is statistically indistinguishable from copying yesterday's price). Everything runs in one notebook, offline, in about 6–7 minutes on a CPU.
 
@@ -42,6 +43,7 @@ Charts in which a predicted price line sits right on top of the actual line are 
 | 3 | Direction was not predictable | Accuracy 46–47%, AUC 0.465–0.470; development period 55.5% up days, test 48.2% — `direction_classification.csv` |
 | 4 | Volatility was predictable | R² 0.081 vs −0.036, RMSE 1.94% vs 2.06%; also beats GARCH(1,1) (R² 0.037, DM p = 0.001) — `volatility_forecast.csv` |
 | 5 | Volatility targeting reduced bear-market losses | −20.8% vs −29.2% total return, −30.4% vs −46.4% max drawdown; Sharpe not improved (−1.03 vs −0.61) because returns were negative. Bootstrap: drawdown gain robust, return gain not — `backtest_summary.csv`, `backtest_bootstrap_vol_targeting_vs_buy_hold.csv` |
+| 5b | A better volatility forecast did not make a better position-sizing rule | 2021 – Feb 2023: trailing-20-day-vol targeting +11.7% (Sharpe 0.39, max DD −26.5%), HAR-forecast targeting +1.9% (0.14, −30.4%), buy-and-hold +1.0% (0.18, −46.4%); HAR weights turn over 3× more — `vol_targeting_by_window.csv` |
 | 6 | Big tech offers little internal diversification | Mean pairwise correlation 0.63, higher when volatility is high — notebook §10.3 |
 | 7 | Returns have fat tails and volatility clusters | Excess kurtosis 2.6–6.1, Jarque–Bera p ≈ 0, Ljung–Box on squared returns p ≈ 0 for all tickers — `stationarity_autocorrelation.csv` |
 
@@ -107,7 +109,11 @@ Full details: [`docs/methodology.md`](docs/methodology.md).
 |---|---|
 | ![Backtest](reports/figures/19_backtest_equity_drawdown.png) | ![Monthly](reports/figures/12_monthly_returns_heatmap.png) |
 
-Other figures: correlation, volume vs move size, volatility regimes, technical indicators and permutation importance, all in [`reports/figures/`](reports/figures/).
+| Volatility targeting in a bull and a bear year | |
+|---|---|
+| ![Two regimes](reports/figures/20_vol_targeting_two_regimes.png) | |
+
+An interactive version of the main results is in [`reports/dashboard.html`](reports/dashboard.html) (download and open in a browser; plotly is loaded from its CDN). Other figures: correlation, volume vs move size, volatility regimes, technical indicators and permutation importance, all in [`reports/figures/`](reports/figures/).
 
 ## SQL analysis
 
@@ -187,7 +193,7 @@ Volatility targeting minus buy-and-hold, circular block bootstrap (10-day blocks
 
 - Benchmark every price forecast against the random walk with a significance test; treat price-level R² as meaningless.
 - Use daily price-based models for **risk** (position sizing, limits, hedging budgets), not for directional bets.
-- Volatility targeting is worth testing across several market cycles before any real use; one bear market is not enough evidence.
+- For position sizing, start from the simple trailing-volatility rule; it held up in both a bull and a bear year, while the more accurate HAR forecast did worse once turned into trades. Test any forecast-driven rule against that simple rule, not only against buy-and-hold.
 - Retrain on a schedule and monitor base rates: a classifier predicting "up" on 80% of days when half the days are down is an early warning.
 - Diversify outside one sector; correlations rose in the sell-offs.
 
@@ -209,7 +215,7 @@ TFMS/
 │   ├── notebook_cells.py         notebook narrative and analysis cells
 │   ├── run_backtest.py           per-ticker price-forecast backtest (earlier stage)
 │   └── leakage_demo.py           reproduces the original R²
-├── tests/                        40 pytest tests
+├── tests/                        43 pytest tests
 ├── reports/
 │   ├── figures/  metrics/        outputs of the notebook
 │   ├── executive_summary.md
@@ -229,7 +235,7 @@ TFMS/
 git clone https://github.com/huynd2174/TFMS.git && cd TFMS
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                                   # 40 tests
+pytest -q                                   # 43 tests
 jupyter notebook notebooks/00_complete_analysis.ipynb   # Run All, ~6–7 min locally, ~12.5 min on a Kaggle CPU (the LSTM with 3 seeds takes most of it)
 TFMS_FAST=1 jupyter nbconvert --to notebook --execute notebooks/00_complete_analysis.ipynb  # quick check
 ```

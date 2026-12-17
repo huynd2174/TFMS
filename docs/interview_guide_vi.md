@@ -131,7 +131,10 @@ Hiện tượng volatility clustering: tự tương quan của |lợi suất| d�
 HAR: R² 0.081 so với 0.080, chỉ 6 đặc trưng, dễ giải thích, ổn định hơn. Độ phức tạp không mang lại gì thêm.
 
 **12. Volatility targeting có Sharpe thấp hơn mua và giữ, sao bạn nói nó tốt hơn?**
-Tôi không nói nó có hiệu quả điều chỉnh rủi ro tốt hơn. Khi lợi suất trung bình âm, giảm độ biến động làm Sharpe âm hơn, nên Sharpe không xếp hạng được trong giai đoạn lỗ. Kết quả đúng là: lỗ ít hơn (−20.8% so với −29.2%) và drawdown nhỏ hơn (−30.4% so với −46.4%) trong một thị trường giá xuống. Cần kiểm tra qua nhiều chu kỳ.
+Tôi không nói nó có hiệu quả điều chỉnh rủi ro tốt hơn. Khi lợi suất trung bình âm, giảm độ biến động làm Sharpe âm hơn, nên Sharpe không xếp hạng được trong giai đoạn lỗ. Kết quả đúng là: lỗ ít hơn (−20.8% so với −29.2%) và drawdown nhỏ hơn (−30.4% so với −46.4%) trong một thị trường giá xuống. Tôi đã kiểm tra thêm năm 2021 (thị trường tăng): volatility targeting vẫn giảm drawdown gần một nửa (−8.5% so với −14.7%), Sharpe cao hơn, đổi lại lợi nhuận thấp hơn.
+
+**12b. Mô hình HAR dự báo biến động tốt hơn, vậy dùng nó để phân bổ vốn có tốt hơn không?**
+Không, và đây là phát hiện tôi thấy giá trị nhất. Giai đoạn 1/2021 – 2/2023, quy tắc đơn giản dùng biến động 20 ngày gần nhất được +11.7% (Sharpe 0.39), còn quy tắc dùng dự báo HAR chỉ +1.9% (Sharpe 0.14). Bootstrap cho thấy chênh lệch có ý nghĩa. Lý do: tỷ trọng theo HAR thay đổi gấp khoảng 3 lần mỗi ngày, và chênh lệch vẫn còn khi bỏ phí giao dịch, nên độ nhạy của dự báo chỉ thêm nhiễu vào vị thế. Bài học: dự báo tốt hơn về mặt thống kê không tự động thành quyết định tốt hơn.
 
 **13. Phí giao dịch ảnh hưởng thế nào?**
 Đã thử 0, 5, 10, 20 bps; thứ hạng các chiến lược không đổi. Chiến lược theo mô hình hướng đi đổi vị thế khoảng 28% sleeve mỗi ngày nên chịu phí nhiều nhất.
@@ -149,7 +152,7 @@ Bảng báo cáo: lợi suất theo tháng và xếp hạng (CTE, ROW_NUMBER, LA
 Cố định seed, dữ liệu nằm trong repo, notebook chạy lại 2 lần cho kết quả giống hệt, chạy thêm trên pandas 2.2.3/scikit-learn 1.5.2 cũng giống (trừ Linear Regression lệch ở chữ số thứ 3), có CI.
 
 **18. Nếu có thêm thời gian bạn làm gì?**
-Thêm dữ liệu dài hơn và nhiều mã hơn, dùng realized volatility intraday, thử volatility targeting trên nhiều giai đoạn ngoài mẫu.
+Thêm dữ liệu dài hơn và nhiều mã hơn, dùng realized volatility intraday, thử volatility targeting trên dữ liệu dài hơn (hiện mới có 2 giai đoạn: 2021 và 2022).
 
 **19. Kết quả "không thắng baseline" có phải dự án thất bại?**
 Không. Mục tiêu là đánh giá trung thực. Phát hiện rò rỉ dữ liệu, chứng minh bằng kiểm định rằng tín hiệu không tồn tại, và tìm ra đại lượng có thể dự báo được là kỹ năng quan trọng nhất của người làm dữ liệu trong tài chính.
@@ -170,7 +173,7 @@ Xem mục 14 bên dưới.
 
 **60 giây.** "Đây là dự án đại học của tôi về dự báo cổ phiếu. Bản đầu báo cáo R² 0.9997, nhưng khi xem lại tôi phát hiện đó là rò rỉ dữ liệu: mô hình được cho giá đóng cửa của chính ngày cần dự báo, còn LSTM thì fit scaler trên cả tập test. Tôi giữ nguyên Random Forest và LSTM gốc, chỉ sửa các lỗi đó: cả hai đều thua quy tắc 'giá mai bằng giá hôm nay'. Sau đó tôi mở rộng với walk-forward theo thời gian, chọn siêu tham số chỉ trên dữ liệu cũ, và so với random walk bằng kiểm định Diebold–Mariano. Trên 1,395 dự báo ngoài mẫu năm 2022, không mô hình nào, kể cả XGBoost và LightGBM, thắng được random walk về lợi suất hay hướng đi. Nhưng biến động thì dự báo được: một mô hình HAR đơn giản giải thích 8% phương sai, và dùng nó để định cỡ vị thế giúp giảm drawdown từ 46% xuống 30% trong năm 2022."
 
-**3 phút.** Thêm vào bản 60 giây theo thứ tự: (1) dữ liệu và EDA: 5 mã, đuôi dày, biến động theo cụm, tương quan trung bình 0.63 và tăng khi thị trường giảm; (2) cách chống leakage: đặc trưng trễ 1 ngày có test, walk-forward theo ngày, scaler trong pipeline; (3) phân tích vì sao classifier thất bại: học tỷ lệ 55.5% ngày tăng rồi gặp thị trường chỉ có 48.2% ngày tăng; (4) backtest có phí, kèm giới hạn: một giai đoạn, Sharpe không cải thiện vì lợi suất âm; (5) phần kỹ thuật: package Python, 6 truy vấn SQL, 40 test, notebook đã chạy Run All trên Kaggle (CPU) trong khoảng 12,5 phút.
+**3 phút.** Thêm vào bản 60 giây theo thứ tự: (1) dữ liệu và EDA: 5 mã, đuôi dày, biến động theo cụm, tương quan trung bình 0.63 và tăng khi thị trường giảm; (2) cách chống leakage: đặc trưng trễ 1 ngày có test, walk-forward theo ngày, scaler trong pipeline; (3) phân tích vì sao classifier thất bại: học tỷ lệ 55.5% ngày tăng rồi gặp thị trường chỉ có 48.2% ngày tăng; (4) backtest có phí, kèm giới hạn: một giai đoạn, Sharpe không cải thiện vì lợi suất âm; (5) phần kỹ thuật: package Python, 6 truy vấn SQL, 43 test, notebook đã chạy Run All trên Kaggle (CPU) trong khoảng 12,5 phút.
 
 ## 14. Trình bày đóng góp cá nhân trung thực
 
