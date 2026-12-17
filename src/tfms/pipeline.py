@@ -21,6 +21,7 @@ from .features import ALL_FEATURES, VOL_FEATURES
 from .garch import garch_walk_forward
 from .metrics import classification_metrics, panel_diebold_mariano, r2, regression_metrics
 from .models import PARAM_GRIDS, HistoricalMean, make_classifiers, make_regressors
+from .strategy import compare_strategies, rolling_vol_weights, vol_target_weights
 
 
 @dataclass
@@ -148,6 +149,39 @@ def run_volatility_forecast(df: pd.DataFrame, cfg: Config):
             out.loc[name, "dm_stat_vs_garch"], out.loc[name, "dm_p_vs_garch"] = panel_diebold_mariano(
                 p, preds["garch_1_1"], target="target_absret")
     return out, preds
+
+
+VOL_TARGET_WINDOWS = [("2021 (bull market)", "2021-01-01", "2021-12-31"),
+                      ("2022 - Feb 2023 (bear market)", "2022-01-01", "2023-12-31"),
+                      ("Whole period 2021 - Feb 2023", "2021-01-01", "2023-12-31")]
+
+
+def run_vol_targeting_windows(df: pd.DataFrame, cfg: Config, start: str = "2021-01-04", windows=None):
+    """Volatility targeting in more than one market regime.
+
+    The HAR-style volatility model is re-run walk-forward from ``start`` (training only on earlier
+    dates), then two volatility-targeting rules are compared with equal-weight buy-and-hold in each
+    window: one sized by the HAR forecast, one by the trailing 20-day volatility (no model).
+    Returns (summary table, daily returns over the whole period).
+    """
+    model, feats = volatility_models(cfg)["har_linear"]
+    p = walk_forward_panel(model, df, feats, "target_absret", start, cfg.effective_step(), "regression")
+    idx = pd.MultiIndex.from_frame(p[["Date", "Ticker"]])
+    p["w_har"] = vol_target_weights(p["pred"], cfg.target_ann_vol).to_numpy()
+    p["w_roll20"] = rolling_vol_weights(df.set_index(["Date", "Ticker"])["ret_std20"].reindex(idx),
+                                        cfg.target_ann_vol).to_numpy()
+    rows, daily = [], None
+    for label, lo, hi in windows or VOL_TARGET_WINDOWS:
+        q = p[(p["Date"] >= lo) & (p["Date"] <= hi)]
+        tb, d = compare_strategies({"vol_target_har_forecast": (q, "w_har", None),
+                                    "vol_target_rolling_20d": (q, "w_roll20", None)}, cfg.cost_bps)
+        tb = tb.reset_index().assign(window=label, start=q["Date"].min().date(), end=q["Date"].max().date())
+        rows.append(tb)
+        if daily is None or len(d) > len(daily):
+            daily = d
+    cols = ["window", "start", "end", "strategy", "total_return_pct", "ann_vol_pct", "sharpe", "max_drawdown_pct",
+            "exposure_pct", "turnover_per_day"]
+    return pd.concat(rows)[cols].reset_index(drop=True), daily
 
 
 def permutation_importance_panel(model, df: pd.DataFrame, features, target: str, test_start, task: str,

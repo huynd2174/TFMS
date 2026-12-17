@@ -234,3 +234,52 @@ def test_block_bootstrap_difference_is_centred_on_observed():
     assert row["ci95_low"] <= row["observed_diff"] <= row["ci95_high"] and row["share_positive"] == 1.0
     same = block_bootstrap_difference(a, a, n_boot=50)
     assert np.allclose(same["observed_diff"], 0)
+
+
+def test_rolling_vol_weights_are_capped_and_inverse_to_vol():
+    import numpy as np
+    import pandas as pd
+
+    from tfms.strategy import rolling_vol_weights
+
+    w = rolling_vol_weights(pd.Series([0.001, 0.0126, 0.03, 0.0]), 0.20)
+    assert w.iloc[0] == 1.0 and w.iloc[3] == 1.0          # low vol and zero vol: capped, no leverage
+    assert np.isclose(w.iloc[1], 0.20 / np.sqrt(252) / 0.0126)
+    assert w.iloc[2] < w.iloc[1] < 1.0
+
+
+def test_vol_targeting_windows_use_only_earlier_training_data():
+    import sys
+    from pathlib import Path
+
+    import pandas as pd
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    from tfms.data import find_data_dir, load_panel
+    from tfms.features import build_panel_features
+    from tfms.pipeline import Config, run_vol_targeting_windows
+
+    feat = build_panel_features(load_panel(["AAPL", "MSFT"], find_data_dir()))
+    tab, daily = run_vol_targeting_windows(feat, Config(fast=True))
+    assert set(tab["strategy"]) == {"buy_and_hold_equal_weight", "vol_target_har_forecast", "vol_target_rolling_20d"}
+    assert tab["window"].nunique() == 3 and daily.index.min() >= pd.Timestamp("2021-01-04")
+    assert (tab.loc[tab["strategy"] != "buy_and_hold_equal_weight", "exposure_pct"] <= 100).all()
+
+
+def test_dashboard_reads_saved_metrics(tmp_path):
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    import pytest
+
+    if importlib.util.find_spec("plotly") is None:
+        pytest.skip("plotly not installed")
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / "src"))
+    from tfms.dashboard import build_dashboard
+
+    out = build_dashboard(root / "reports" / "metrics", root / "data" / "raw", tmp_path / "d.html")
+    html = out.read_text()
+    assert html.count("plotly-graph-div") == 5 and "Volatility targeting by market regime" in html
+    assert "/home/" not in html

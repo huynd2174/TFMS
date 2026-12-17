@@ -12,6 +12,8 @@ xgboost>=2.0
 lightgbm>=4.0
 # Original LSTM (pre-installed on Kaggle; the notebook skips the LSTM if missing)
 tensorflow>=2.16
+# Interactive dashboard (pre-installed on Kaggle; skipped with a message if missing)
+plotly>=5.0
 # Notebook build and tests
 nbformat>=5.9
 nbclient>=0.10

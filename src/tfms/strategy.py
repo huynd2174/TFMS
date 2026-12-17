@@ -85,6 +85,14 @@ def vol_target_weights(pred_absret: pd.Series, target_ann_vol: float = 0.20) -> 
     return (target_ann_vol / np.sqrt(TRADING_DAYS) / sigma).clip(upper=1.0)
 
 
+def rolling_vol_weights(trailing_std: pd.Series, target_ann_vol: float = 0.20) -> pd.Series:
+    """Classic volatility targeting with no model: weight = target vol / trailing realised vol, capped at 1.
+
+    ``trailing_std`` must only use returns up to the previous close (the ``ret_std20`` feature does).
+    """
+    return (target_ann_vol / np.sqrt(TRADING_DAYS) / trailing_std.clip(lower=1e-6)).clip(upper=1.0)
+
+
 def portfolio_returns(df: pd.DataFrame, col: str = "net_ret") -> pd.Series:
     """Equal-weight average over tickers for each date."""
     return df.groupby("Date")[col].mean().sort_index()
