@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0 (December 2026): the original notebooks replayed step by step
+
+### Added
+- **Notebook §13.0:** every step of `RFR__.ipynb` (AAPL), `LSTM_.ipynb` (GOOG) and `correlation_analysis.ipynb` is run again in its original order, with every table, printed metric and chart, in two settings side by side: *original* (as published, leaks included) and *fixed* (same steps, leaks removed). The original setting reproduces the published numbers (RF next-day forecast 150.89, LSTM shapes (625, 1, 1)/(155, 1, 1), correlations 0.999/0.999/−0.344).
+- `rf_step_by_step`, `lstm_step_by_step`, `original_prepare_stock_data` (the original function, unchanged), `original_correlations`, `sentiment_summary`, `ORIGINAL_REPORTED` in `src/tfms/original.py`.
+- Full `SA_.ipynb` chart set in §14.1 (bar, pie, average score, sorted headlines, summary statistics, histogram, box plot); the key is read from `NEWSAPI_KEY` or a Kaggle secret (`get_newsapi_key`), and `requests` is used if `newsapi-python` is missing.
+- 13 tests (6 for the replays, 7 hand-computed strategy and indicator tests): 56 in total.
+
+### Found while replaying
+- The original Random Forest's "tomorrow" forecast was dated 2023-02-11, a Saturday (date + 1 day).
+- The original LSTM's "next-day" forecast used the 2023-02-08 price as input (the sequence builder dropped the last days), so it forecast 2023-02-09, not the day after the data.
+- With n = 5, a forecast equal to each stock's last close also correlates 0.999 with the actual close and has a lower mean error than either model.
+
 ## 1.2.0 (December 2026): second market regime and interactive dashboard
 
 ### Added

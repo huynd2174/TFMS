@@ -43,15 +43,37 @@ def score_headlines(headlines: Iterable[str], scorer: Callable[[str], float] = t
     return df
 
 
-def fetch_headlines(query: str, api_key: str | None = None, page_size: int = 100) -> list[str]:
-    from newsapi import NewsApiClient  # optional dependency
+def get_newsapi_key() -> str | None:
+    """NewsAPI key from the NEWSAPI_KEY environment variable or, on Kaggle, from a notebook secret
+    named NEWSAPI_KEY (Add-ons > Secrets). Returns None when neither is set."""
+    key = os.environ.get("NEWSAPI_KEY")
+    if key:
+        return key
+    try:
+        from kaggle_secrets import UserSecretsClient  # only exists on Kaggle
 
-    key = api_key or os.environ.get("NEWSAPI_KEY")
+        return UserSecretsClient().get_secret("NEWSAPI_KEY") or None
+    except Exception:
+        return None
+
+
+def fetch_headlines(query: str, api_key: str | None = None, page_size: int = 100) -> list[str]:
+    """Headlines for ``query`` from NewsAPI /v2/everything, as in SA_.ipynb (English, sorted by relevancy)."""
+    key = api_key or get_newsapi_key()
     if not key:
-        raise RuntimeError("Set the NEWSAPI_KEY environment variable (see .env.example)")
-    resp = NewsApiClient(api_key=key).get_everything(
-        q=query, language="en", sort_by="relevancy", page_size=page_size
-    )
+        raise RuntimeError("Set NEWSAPI_KEY as an environment variable or a Kaggle secret (see .env.example)")
+    params = dict(q=query, language="en", sort_by="relevancy", page_size=page_size)
+    try:
+        from newsapi import NewsApiClient  # optional dependency used by the original notebook
+
+        resp = NewsApiClient(api_key=key).get_everything(**params)
+    except ImportError:
+        import requests
+
+        r = requests.get("https://newsapi.org/v2/everything", timeout=30, headers={"X-Api-Key": key},
+                         params={"q": query, "language": "en", "sortBy": "relevancy", "pageSize": page_size})
+        r.raise_for_status()
+        resp = r.json()
     return [a["title"] for a in resp.get("articles", []) if a.get("title")]
 
 

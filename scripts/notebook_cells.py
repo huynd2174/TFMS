@@ -531,11 +531,245 @@ The test period is a bear market (the equal-weight portfolio fell in 2022), whil
 ("md", r"""
 ## 13. Modeling
 
-Modeling starts from the original project's models (§13.1–13.2), then extends them (§13.3–13.6).
+Modeling starts from the original project's models (§13.0–13.2), then extends them (§13.3–13.6).
 
-### 13.1 Audit of the original Random Forest (Q4)
+### 13.0 The original notebooks, replayed step by step
 
-The original notebook `RFR__.ipynb` trained a Random Forest on `Open, High, Low, Close, Volume, date` to predict `Adj Close` **of the same day**, with a random 80/20 split. We reproduce it and then remove the leaks one at a time.
+Before any summary, each original notebook is run again **in full, in its original order**: every table, printed metric and chart that `RFR__.ipynb`, `LSTM_.ipynb`, `correlation_analysis.ipynb` and `SA_.ipynb` produced. Each step is shown in two settings next to each other:
+
+* **Original:** the code as published, leaks included. This reproduces the numbers the original notebooks printed (they are shown next to the re-run as a check).
+* **Fixed:** the same steps, same model, same grid, same charts, with only the leaks removed (inputs from the previous day, chronological split, time-ordered cross-validation, scaler fitted on training data only).
+
+The code behind both settings is `rf_step_by_step` and `lstm_step_by_step` in `src/tfms/original.py` (toolkit above).
+
+#### 13.0.1 `RFR__.ipynb`: Random Forest on AAPL
+
+**Step 1. Load the data and inspect it** (`df.head()`, `df.info()`, missing values), exactly as the original.
+"""),
+("code", r"""
+raw_aapl = pd.read_csv(DATA_DIR / "AAPL.csv")
+STEP_GRID = None if not FAST else {"n_estimators": [100], "min_samples_leaf": [1, 10]}
+t0 = time.time()
+rf_steps = {s: rf_step_by_step(raw_aapl, s, seed=SEED, grid=STEP_GRID) for s in ("original", "fixed")}
+rf_o, rf_f = rf_steps["original"], rf_steps["fixed"]
+print(f"both settings run in {time.time() - t0:.0f}s")
+print(f"rows: {rf_o['n_rows']} | missing values: {rf_o['n_missing']}")
+print(rf_o["dtypes"].to_string())
+rf_o["data_head"]
+"""),
+("md", r"""
+**Step 2. Features, target and train/test split.** The original adds `date_ordinal`, keeps the same day's `Open, High, Low, Close, Volume` as inputs for that day's `Adj Close` and splits at random (`train_test_split(test_size=0.2, random_state=42)`). The fixed setting shifts the inputs by one day and keeps the last 20% of days as the test set.
+"""),
+("code", r"""
+for s, r in rf_steps.items():
+    split = f"test period {r['test_period'][0]} to {r['test_period'][1]}" if "test_period" in r else "random 80/20 split"
+    print(f"[{s:8s}] X train {r['train_shape']} | X test {r['test_shape']} | {split}\n           features: {r['features']}")
+print("\nOriginal setting, first rows of X:")
+display(rf_o["X_head"])
+print("Fixed setting, first rows of X (yesterday's values):")
+display(rf_f["X_head"])
+print("Training features, describe() (original setting):")
+rf_o["train_describe"].round(2)
+"""),
+("md", r"""
+**Step 3. Grid search** over the original grid (`n_estimators` 100/200/300 × `min_samples_leaf` 1/5/10, scored by MSE). Original: 5-fold `KFold` on shuffled rows; fixed: `TimeSeriesSplit(5)`, where each fold is validated only on days after its training days.
+"""),
+("code", r"""
+for s, r in rf_steps.items():
+    print(f"[{s}] best parameters: {r['best_params']}")
+pd.concat({s: r["grid_table"].set_index(["param_n_estimators", "param_min_samples_leaf"])
+           for s, r in rf_steps.items()}, axis=1).round(3)
+"""),
+("md", r"""
+**Step 4. Test metrics** of the best model (MAE, MSE, RMSE, R², as printed by the original), plus the naive forecast "today's `Adj Close` = yesterday's" on the fixed test period, which the original did not have.
+"""),
+("code", r"""
+rf_metrics = pd.DataFrame({"original (re-run)": rf_o["test_metrics"], "fixed": rf_f["test_metrics"],
+                           "naive on fixed test period": rf_f["naive_test_metrics"]}).T
+for name, m in rf_metrics.iterrows():
+    print(f"{name:28s} MAE {m['MAE']:.4f} | MSE {m['MSE']:.4f} | RMSE {m['RMSE']:.4f} | R² {m['R2']:.4f}")
+rf_metrics.round(4)
+"""),
+("md", r"""
+**Step 5. Actual vs predicted scatter and residuals** (the original drew the scatter with a red 45° line, and a residual histogram).
+"""),
+("code", r"""
+fig, axes = plt.subplots(2, 2, figsize=(13, 9.5))
+for j, (s, r) in enumerate(rf_steps.items()):
+    ax = axes[0, j]
+    ax.scatter(r["y_test"], r["y_pred"], s=14, alpha=0.6, color=HIGHLIGHT, edgecolor="white", linewidth=0.3)
+    lo, hi = min(r["y_test"].min(), r["y_pred"].min()), max(r["y_test"].max(), r["y_pred"].max())
+    ax.plot([lo, hi], [lo, hi], color=PALETTE[7], lw=1.5, label="perfect prediction")
+    ax.set_xlabel("Actual Adj Close (USD)"); ax.set_ylabel("Predicted Adj Close (USD)")
+    ax.set_title(f"{s.capitalize()}: actual vs predicted, R² = {r['test_metrics']['R2']:.4f}")
+    ax.legend(loc="upper left")
+    ax = axes[1, j]
+    ax.hist(r["residuals"], bins=30, color=HIGHLIGHT, edgecolor="white")
+    ax.axvline(0, color="#191919", lw=0.8)
+    ax.set_xlabel("Residual = actual − predicted (USD)"); ax.set_ylabel("Number of test days")
+    ax.set_title(f"{s.capitalize()}: residuals, mean {r['residuals'].mean():+.2f}, std {r['residuals'].std():.2f}")
+fig.suptitle("RFR__.ipynb on AAPL: the original's near-perfect fit comes from same-day inputs", y=1.0)
+fig.tight_layout(); save(fig, "13a_rf_step_scatter_residuals", FIG_DIR); plt.show()
+"""),
+("md", r"""
+**Step 6. Cross-validation and overfitting check**: R² per fold (`cross_val_score`) and training vs test R²/MSE, as in the original.
+"""),
+("code", r"""
+for s, r in rf_steps.items():
+    print(f"[{s}] CV R² per fold: {np.round(r['cv_fold_r2'], 4)} | mean {r['cv_fold_r2'].mean():.4f} ± {r['cv_fold_r2'].std():.4f}")
+pd.concat({s: r["train_vs_test"] for s, r in rf_steps.items()}, axis=1).round(4)
+"""),
+("md", r"""
+**Step 7. "Tomorrow's" price and the more regularised model** (`min_samples_leaf=10`), the last cells of the original. The original copied the last row and changed only the date, so its "tomorrow" input still contained the last day's `Close`; it printed **150.89**, which the re-run below reproduces. The fixed setting forecasts the next trading day from the last day's values.
+"""),
+("code", r"""
+next_rows = []
+for s, r in rf_steps.items():
+    next_rows.append({"setting": s, "forecast_for": r["next_day_date"], "best_model": round(r["next_day_pred"], 2),
+                      "min_samples_leaf_10": round(r["next_day_pred_tuned"], 2),
+                      "last_adj_close_2023_02_10": round(r["last_adj_close"], 2),
+                      "msl10_test_r2": round(r["tuned_metrics"]["R2"], 4), "msl10_test_mae": round(r["tuned_metrics"]["MAE"], 4)})
+next_df = pd.DataFrame(next_rows).set_index("setting")
+print(f"Original notebook printed: {ORIGINAL_REPORTED['rf_aapl_next_day_pred']} | re-run: {rf_o['next_day_pred']:.2f}")
+print(f"Original setting forecasts for {rf_o['next_day_date']}, a Saturday (date + 1 day, no trading calendar).")
+display(next_df)
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 4.8))
+for ax, (s, r) in zip(axes, rf_steps.items()):
+    ax.scatter(r["y_test"], r["y_pred_tuned"], s=14, alpha=0.6, color=PALETTE[2], edgecolor="white", linewidth=0.3)
+    lo, hi = r["y_test"].min(), r["y_test"].max()
+    ax.plot([lo, hi], [lo, hi], color=PALETTE[7], lw=1.5)
+    ax.set_xlabel("Actual Adj Close (USD)"); ax.set_ylabel("Predicted (min_samples_leaf=10)")
+    ax.set_title(f"{s.capitalize()}: min_samples_leaf=10, R² = {r['tuned_metrics']['R2']:.4f}")
+fig.tight_layout(); save(fig, "13a_rf_step_tuned", FIG_DIR); plt.show()
+"""),
+("md", r"""
+**What the replay shows (RFR).** The original setting reproduces the original notebook exactly (best parameters `min_samples_leaf=1, n_estimators=300`, test R² ≈ 0.9997, cross-validation R² of 1.0 on every fold, next-day forecast 150.89). Every one of those numbers depends on the same day's `Close` being an input. With the same steps and only the leak removed, test R² falls to about 0.90, the time-ordered folds range from negative to 0.92, the training R² (0.996) is far above the test R² (overfitting the original could not see), and the naive "yesterday's price" forecast is better on MAE and R². The next-day forecast of the original was for a Saturday.
+
+#### 13.0.2 `LSTM_.ipynb`: LSTM on GOOG
+
+**Steps 1–3. Prepare the sequences, build and train the model** (2 × LSTM(50) + Dense(1), Adam, MSE, lookback 1, 100 epochs, batch 32). The original `prepare_stock_data` fitted the `MinMaxScaler` on the whole series, including the test period; the fixed setting fits it on the training 80% only and keeps every test day.
+"""),
+("code", r"""
+import logging
+logging.getLogger("tensorflow").setLevel(logging.ERROR)
+LSTM_OK = True
+try:
+    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+    import keras  # noqa: F401  (TensorFlow backend, pre-installed on Kaggle)
+except Exception as exc:
+    LSTM_OK = False
+    print(f"keras/tensorflow not available ({exc.__class__.__name__}): the LSTM is skipped")
+raw_goog = pd.read_csv(DATA_DIR / "GOOG.csv")
+lstm_steps = {}
+if LSTM_OK:
+    t0 = time.time()
+    lstm_steps = {s: lstm_step_by_step(raw_goog, s, epochs=10 if FAST else 100, seed=SEED) for s in ("original", "fixed")}
+    rep = ORIGINAL_REPORTED["lstm_goog"]
+    print(f"both settings trained in {time.time() - t0:.0f}s")
+    for s, r in lstm_steps.items():
+        print(f"[{s:8s}] X_train {r['X_train_shape']} | X_test {r['X_test_shape']}")
+    print(f"[reported] X_train {rep['X_train_shape']} | X_test {rep['X_test_shape']}")
+    print("\nModel summary (identical in both settings):")
+    print(lstm_steps["original"]["model_summary"])
+else:
+    print("keras/tensorflow not available: the LSTM replay is skipped")
+"""),
+("md", r"""
+**Steps 4–5. Training loss and the fit on the scaled test data** (the original plotted the loss per epoch and a scatter of scaled actual vs predicted values with R²).
+"""),
+("code", r"""
+if lstm_steps:
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.6))
+    for s, r in lstm_steps.items():
+        axes[0].plot(np.arange(1, len(r["loss_history"]) + 1), r["loss_history"], lw=2, zorder=3 if s == "original" else 2,
+                     color=NEUTRAL if s == "original" else HIGHLIGHT, ls="--" if s == "original" else "-", label=s)
+    axes[0].set_yscale("log"); axes[0].set_xlabel("Epoch"); axes[0].set_ylabel("Training loss (MSE, scaled)")
+    axes[0].set_title("Training loss"); axes[0].legend()
+    for ax, (s, r) in zip(axes[1:], lstm_steps.items()):
+        ax.scatter(r["y_test_scaled"], r["test_pred_scaled"], s=14, alpha=0.6, color=HIGHLIGHT, edgecolor="white", linewidth=0.3)
+        lo, hi = r["y_test_scaled"].min(), r["y_test_scaled"].max()
+        ax.plot([lo, hi], [lo, hi], color=PALETTE[7], lw=1.5)
+        ax.set_xlabel("Actual (scaled)"); ax.set_ylabel("Predicted (scaled)")
+        ax.set_title(f"{s.capitalize()}: scaled test data, R² = {r['r2_scaled']:.4f}")
+    fig.tight_layout(); save(fig, "13a_lstm_step_loss_scaled", FIG_DIR); plt.show()
+"""),
+("md", r"""
+**Step 6. Predictions before and after inverse scaling** (first five values, as printed by the original), then **step 7, train and test metrics** next to the numbers the original notebook printed.
+"""),
+("code", r"""
+if lstm_steps:
+    heads = pd.DataFrame({f"{s}: {k}": r[k] for s, r in lstm_steps.items()
+                          for k in ("test_pred_scaled_head", "test_pred_head")})
+    heads.index.name = "first test days"
+    display(heads.round(4))
+    rep = ORIGINAL_REPORTED["lstm_goog"]
+    rows = {"original, as reported in 2024": {f"{p}_{m}": rep[f"{p}_{m.lower()}"] for p in ("train", "test") for m in ("MAE", "MSE", "RMSE", "R2")}}
+    for s, r in lstm_steps.items():
+        rows[f"{s} (re-run)"] = {f"{p}_{m}": r[f"{p}_metrics"][m] for p in ("train", "test") for m in ("MAE", "MSE", "RMSE", "R2")}
+    rows["naive 'tomorrow = today' (fixed test days)"] = {f"test_{m}": lstm_steps["fixed"]["naive_test_metrics"][m] for m in ("MAE", "MSE", "RMSE", "R2")}
+    lstm_metrics = pd.DataFrame(rows).T
+    lstm_metrics["test_MAPE_pct"] = [np.nan] + [r["test_mape_pct"] for r in lstm_steps.values()] + [lstm_steps["fixed"]["naive_mape_pct"]]
+    lstm_metrics.to_csv(METRIC_DIR / "lstm_goog_step_by_step.csv")
+    display(lstm_metrics.round(4))
+"""),
+("md", r"""
+**Steps 8–9. Actual vs predicted prices on the test period, and the next-day forecast.**
+"""),
+("code", r"""
+if lstm_steps:
+    fig, axes = plt.subplots(1, 2, figsize=(15, 4.8), sharey=True)
+    for ax, (s, r) in zip(axes, lstm_steps.items()):
+        d = pd.to_datetime(r["test_dates"])
+        ax.plot(d, r["y_test"], color=NEUTRAL, lw=1.8, label="Actual Close")
+        ax.plot(d, r["test_pred"], color=HIGHLIGHT, lw=1.8, label="LSTM prediction")
+        ax.set_title(f"{s.capitalize()}: GOOG test period, MAE {r['test_metrics']['MAE']:.2f} USD")
+        ax.set_ylabel("USD"); ax.legend(loc="upper right")
+    fig.tight_layout(); save(fig, "13a_lstm_step_actual_vs_pred", FIG_DIR); plt.show()
+    for s, r in lstm_steps.items():
+        print(f"[{s:8s}] next-day forecast from {r['next_day_input_date']}: {r['next_day_pred']:.2f} USD")
+    print(f"[reported] next-day forecast: {ORIGINAL_REPORTED['lstm_goog']['next_day_pred']} USD | "
+          f"last Close in the data ({pd.to_datetime(raw_goog['Date']).iloc[-1].date()}): {raw_goog['Close'].iloc[-1]:.2f}")
+"""),
+("md", r"""
+**What the replay shows (LSTM).** The original data preparation is reproduced exactly (the same shapes, 625 training and 155 test sequences). The re-run's metrics are close to the published ones but not identical (TensorFlow training is not bit-for-bit reproducible). Two details of the original matter. First, its "next-day" forecast (`model.predict(X_test[-1:])`) used the price of 8 February 2023 as input, because the sequence builder dropped the last days of the data, so it was a forecast for 9 February, not for the day after the data ended (10 February). The fixed setting forecasts 13 February from the 10 February close. Second, R² of 0.93 on prices looks strong, but the naive "tomorrow = today" forecast reaches a similar R² and a lower MAPE on the same days. The fix of the scaler changes little here; the main problem is that a one-day lookback on a price level learns to copy yesterday's price. §13.2 runs the corrected LSTM on all five tickers with three seeds.
+
+#### 13.0.3 `correlation_analysis.ipynb`
+
+**As published:** one "tomorrow" forecast per method and ticker, typed into a table by hand, a scatter of each method against the actual close, and Pearson correlations.
+"""),
+("code", r"""
+display(ORIGINAL_CORRELATION_TABLE)
+orig_corr = original_correlations()
+fig, axes = plt.subplots(1, 3, figsize=(15, 4.3))
+for ax, m in zip(axes, ["RFR", "LSTM", "SA"]):
+    ax.scatter(ORIGINAL_CORRELATION_TABLE[m], ORIGINAL_CORRELATION_TABLE["Actual Close"], s=60, color=HIGHLIGHT, edgecolor="white")
+    for _, row in ORIGINAL_CORRELATION_TABLE.iterrows():
+        ax.annotate(row["Company"], (row[m], row["Actual Close"]), xytext=(6, -12 if row["Company"] == "GOOG" else 4),
+                    textcoords="offset points", fontsize=9)
+    ax.set_xlabel(m); ax.set_ylabel("Actual Close (USD)")
+    ax.set_title(f"{m} vs Actual Close: r = {orig_corr[m]:.3f}")
+fig.tight_layout(); save(fig, "13a_original_correlation", FIG_DIR); plt.show()
+print("Pearson correlation with the actual close (n = 5), as printed by the original:")
+print(orig_corr.round(5).to_string())
+"""),
+("md", r"""
+**Why this cannot rank the methods.** With five points that are five different stocks, the correlation mostly measures that MSFT costs about 270 USD and AMZN about 100 USD. A forecast that knows nothing about tomorrow, each stock's last close in the data (10 February 2023), gets the same score:
+"""),
+("code", r"""
+last_close = pd.Series({t: load_prices(t, DATA_DIR)["Close"].iloc[-1] for t in ORIGINAL_CORRELATION_TABLE["Company"]})
+corr_check = ORIGINAL_CORRELATION_TABLE.set_index("Company").assign(naive_last_close=last_close)
+check = pd.Series({m: corr_check[m].corr(corr_check["Actual Close"]) for m in ["RFR", "LSTM", "naive_last_close"]})
+abs_err = (corr_check[["RFR", "LSTM", "naive_last_close"]].sub(corr_check["Actual Close"], axis=0).abs().mean())
+pd.DataFrame({"pearson_r_n5": check, "mean_abs_error_usd": abs_err}).round(4)
+"""),
+("md", r"""
+The naive "last close" correlates with the actual close as strongly as either model (r ≈ 0.999) and has a lower average error than both, so the original comparison cannot separate a useful model from no model. §13.2 redoes the analysis over all 157 test days per ticker, on prices and on daily changes.
+"""),
+("md", r"""
+### 13.1 Audit of the original Random Forest on all five tickers (Q4)
+
+The replay above showed the leak on AAPL. Here the original setup is run on all five tickers and the leaks are removed one at a time.
 """),
 ("code", r"""
 from sklearn.ensemble import RandomForestRegressor
@@ -981,23 +1215,55 @@ fig.tight_layout(); save(fig, "20_vol_targeting_two_regimes", FIG_DIR); plt.show
 ("md", r"""
 ### 14.1 The original sentiment analysis
 
-The original project scored current NewsAPI headlines with TextBlob and correlated the average score with five end-of-sample prices (n = 5). That cannot support any conclusion: the headlines were not dated to the price history, NewsAPI's free tier only returns the last month of news, and the notebook contained a hard-coded API key (now removed; the key must be revoked).
+The original project scored current NewsAPI headlines with TextBlob, plotted the label counts and score distributions, and correlated the average score with five end-of-sample prices (n = 5; see §13.0.3). The next cell replays every step of `SA_.ipynb` (bar and pie chart, average score, sorted headlines, summary statistics, histogram, box plot) when a NewsAPI key is available as an environment variable or a Kaggle secret. As an analysis it cannot support conclusions about the stock: the headlines are not dated to the price history, NewsAPI's free tier only returns about the last month of news, and five prices are too few for a correlation. The original notebook also contained a hard-coded API key (now removed; the key must be revoked and a new one used).
 
-The toolkit keeps a sentiment module (`src/tfms/sentiment.py`) with TextBlob or VADER scoring and, more importantly, a **point-in-time alignment** function: a headline published after the 16:00 New York close of day *d* can only inform the forecast for the trading day after *d + 1*. The cell below demonstrates that rule on three illustrative timestamps. No sentiment results are reported because the repository has no dated historical news dataset; adding one (for example a licensed or Kaggle financial-news dataset) is listed under future improvements.
+The toolkit keeps a sentiment module (`src/tfms/sentiment.py`) with TextBlob or VADER scoring and, more importantly, a **point-in-time alignment** function: a headline published after the 16:00 New York close of day *d* can only inform the forecast for the trading day after *d + 1*. The cell after the replay demonstrates that rule on three illustrative timestamps. No sentiment results are reported because the repository has no dated historical news dataset; adding one (for example a licensed or Kaggle financial-news dataset) is listed under future improvements.
 """),
 ("code", r"""
-# The original SA_.ipynb pipeline, unchanged except for the key: fetch MSFT headlines, score them with
-# TextBlob polarity and label them with the original rule. It runs only when a NEWSAPI_KEY is set
-# (never stored in the repository) and the optional packages are installed; otherwise it is skipped.
-if os.environ.get("NEWSAPI_KEY"):
+# SA_.ipynb, every step in the original order: fetch MSFT headlines from NewsAPI, score them with TextBlob
+# polarity, label them with the original rule (> 0 positive, = 0 neutral, < 0 negative), then the original
+# charts and tables. Needs a NewsAPI key: the NEWSAPI_KEY environment variable, or on Kaggle a secret named
+# NEWSAPI_KEY (Add-ons > Secrets) with internet switched on. No key is ever stored in the repository.
+sa = None
+NEWS_KEY = get_newsapi_key()
+if NEWS_KEY:
     try:
-        sa = score_headlines(fetch_headlines("MSFT"), scorer=textblob_score, labeller=original_label)
-        print(f"{len(sa)} headlines | mean TextBlob polarity {sa['score'].mean():.3f}")
-        display(sa["sentiment"].value_counts())
+        news_list = fetch_headlines("MSFT", api_key=NEWS_KEY)
+        sa = score_headlines(news_list, scorer=textblob_score, labeller=original_label)[["title", "sentiment", "score"]]
+        print(f"{len(sa)} MSFT headlines fetched and scored")
     except ImportError as exc:
-        print(f"optional package missing ({exc.name}); install textblob and newsapi-python")
+        print(f"optional package missing ({exc.name}): pip install textblob")
+    except Exception as exc:
+        print(f"NewsAPI request failed ({exc.__class__.__name__}: {exc}); is internet enabled?")
 else:
-    print("NEWSAPI_KEY not set: live headline scoring skipped (no API key is needed for the rest of the notebook)")
+    print("No NEWSAPI_KEY (environment variable or Kaggle secret): the live sentiment replay is skipped. "
+          "No API key is needed for the rest of the notebook.")
+
+if sa is not None and len(sa):
+    sa_colors = {"positive": PALETTE[2], "neutral": MUTED, "negative": PALETTE[7]}
+    summ = sentiment_summary(sa)
+    counts = summ["counts"]
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    axes[0].bar(counts.index, counts.values, color=[sa_colors[k] for k in counts.index])
+    axes[0].set_title("Sentiment distribution (bar)"); axes[0].set_xlabel("Sentiment"); axes[0].set_ylabel("Headlines")
+    axes[1].pie(counts, labels=counts.index, autopct="%1.1f%%", colors=[sa_colors[k] for k in counts.index], startangle=90)
+    axes[1].set_title("Sentiment distribution (pie)"); axes[1].axis("equal")
+    fig.tight_layout(); save(fig, "14a_sa_distribution", FIG_DIR); plt.show()
+    print(f"Average sentiment score: {summ['average_score']:.3f}")
+    print("\nHeadlines sorted by sentiment score:")
+    display(summ["sorted"])
+    print("Summary statistics:")
+    display(summ["summary_stats"])
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    axes[0].hist(sa["score"], bins=20, color=HIGHLIGHT, edgecolor="white")
+    axes[0].set_title("Distribution of sentiment scores"); axes[0].set_xlabel("TextBlob polarity"); axes[0].set_ylabel("Headlines")
+    order_ = [k for k in ["positive", "neutral", "negative"] if k in set(sa["sentiment"])]
+    sns.boxplot(data=sa, x="sentiment", y="score", order=order_, hue="sentiment", palette=sa_colors, legend=False, ax=axes[1])
+    sns.stripplot(data=sa, x="sentiment", y="score", order=order_, color="0.25", alpha=0.5, size=4, jitter=0.2, ax=axes[1])
+    axes[1].set_title("Polarity by sentiment label"); axes[1].set_xlabel("Sentiment"); axes[1].set_ylabel("Polarity")
+    fig.tight_layout(); save(fig, "14a_sa_scores", FIG_DIR); plt.show()
+    print("Note: these are today's headlines from NewsAPI's free tier (about the last month), so they cannot be "
+          "matched to the 2020-2023 price history; the scores describe current news only.")
 """),
 ("code", r"""
 demo = pd.DataFrame({

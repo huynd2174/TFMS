@@ -11,7 +11,7 @@
   },
   "rows_feature_table": 3663,
   "test_predictions_per_model": 1395,
-  "runtime_seconds": 322.9,
+  "runtime_seconds": 367.7,
   "python": "3.13.18",
   "pandas": "3.1.2"
 }

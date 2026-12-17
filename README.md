@@ -25,7 +25,21 @@ The original project (first uploaded November 2024, kept unchanged in [`notebook
 | `RFR__.ipynb` | Random Forest + GridSearchCV (`n_estimators` 100/200/300 × `min_samples_leaf` 1/5/10) on Open, High, Low, Close, Volume, date → `Adj Close`; reported R² ≈ 0.9997 | Model, grid, inputs, target | Inputs were from the **same day** as the target and the split was random → previous-day inputs, chronological 80/20 split, `TimeSeriesSplit` CV; also tried the same model on returns | MAPE 2.72% (price target) and 2.21% (return target) vs 2.09% for "tomorrow = today" |
 | `LSTM_.ipynb` | 2 × LSTM(50) + Dense, Adam, MSE, lookback 1, 100 epochs, on GOOG `Close`, 80/20 time split | Architecture, training settings, lookback, target, split | MinMaxScaler fitted on the **whole series** (test leak); first test day dropped; no baseline → scaler on training data only, run on all 5 tickers, compared with naive | MAPE 2.13% vs 2.09% naive; no ticker significantly different (3 seeds, DM test) |
 | `correlation_analysis.ipynb` | Correlation between each method's single forecast and the actual close across 5 tickers (n = 5) | Comparing RFR, LSTM and actual prices by correlation | n = 5 → per ticker over 157 test days, on prices and on daily changes, next to naive | Price correlation 0.96–0.97 for every method **including naive**; change correlation LSTM 0.11, RF ≈ 0 |
-| `SA_.ipynb` | NewsAPI MSFT headlines scored with TextBlob, labelled positive/neutral/negative | TextBlob scoring and the original labelling rule (`original_label`) | Hard-coded API key → `NEWSAPI_KEY` env var; point-in-time alignment of headlines to trading days | Runs only with a key; no historical dated news, so no sentiment result is claimed |
+| `SA_.ipynb` | NewsAPI MSFT headlines scored with TextBlob, labelled positive/neutral/negative | TextBlob scoring and the original labelling rule (`original_label`) | Hard-coded API key → `NEWSAPI_KEY` env var; point-in-time alignment of headlines to trading days | All original charts replayed when a key is set (env var or Kaggle secret); no historical dated news, so no sentiment result is claimed |
+
+**Replayed step by step (notebook §13.0).** Before any summary, the notebook runs every step of the original notebooks again, in their original order, in two settings side by side: *original* (code as published, leaks included) and *fixed* (same steps, leaks removed). The original setting reproduces the published numbers, which shows the replay is faithful:
+
+| Step | Original notebook printed | Original setting, re-run | Fixed setting |
+|---|---|---|---|
+| RFR, AAPL: best grid parameters | not printed in the notebook | `min_samples_leaf=1, n_estimators=300` | `min_samples_leaf=5, n_estimators=100` |
+| RFR, AAPL: test R² / MAE | ≈ 0.9997 | 0.9997 / 0.33 USD | 0.9045 / 2.67 USD (naive: 0.9176 / 2.40 USD) |
+| RFR, AAPL: CV R² per fold | ≈ 1.0 | 0.9995–0.9998 | −4.17 to 0.92 (`TimeSeriesSplit`) |
+| RFR, AAPL: "tomorrow" forecast | 150.89 | 150.89 (for 2023-02-11, a Saturday) | 148.61 for 2023-02-13 |
+| LSTM, GOOG: sequence shapes | (625, 1, 1) / (155, 1, 1) | identical | (626, 1, 1) / (157, 1, 1) |
+| LSTM, GOOG: test MAE / R² | 1.95 / 0.928 | 2.07 / 0.924 (TensorFlow is not bit-for-bit reproducible) | 1.99 / 0.927 (naive: 1.95 / 0.928) |
+| Correlation with actual close, n = 5 | RFR 0.999, LSTM 0.999, SA −0.344 | identical | the naive "last close" also scores 0.999, with a lower error |
+
+The sentiment notebook's full chart set (bar, pie, average score, sorted headlines, summary table, histogram, box plot) runs when a NewsAPI key is provided as the `NEWSAPI_KEY` environment variable or a Kaggle secret.
 
 **Added on top:** data quality checks, financial EDA with statistical tests, SQL analytics, a pooled 30-feature benchmark (Linear/Ridge/RF/XGBoost/LightGBM) with walk-forward evaluation, direction classification, volatility forecasting, a cost-aware backtest, tests and CI.
 

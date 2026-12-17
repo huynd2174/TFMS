@@ -13,11 +13,13 @@ Bản nâng cấp xây trên chính code gốc (4 notebook trong `notebooks/lega
 | Notebook gốc | Code gốc làm gì | Giữ nguyên | Đã sửa | Kết quả sau khi sửa |
 |---|---|---|---|---|
 | `RFR__.ipynb` | Random Forest + GridSearchCV (n_estimators 100/200/300 × min_samples_leaf 1/5/10), đầu vào Open/High/Low/Close/Volume/ngày, dự báo Adj Close | Mô hình, grid, đầu vào, mục tiêu | Đầu vào là dữ liệu **cùng ngày** với mục tiêu và chia ngẫu nhiên → dùng dữ liệu hôm trước, chia theo thời gian 80/20, CV bằng TimeSeriesSplit; thử thêm cùng mô hình dự báo lợi suất | MAPE 2,72% (mục tiêu giá) và 2,21% (mục tiêu lợi suất), so với 2,09% của "mai = hôm nay" |
-| `LSTM_.ipynb` | 2 lớp LSTM(50) + Dense, lookback 1, 100 epoch, giá Close của GOOG | Kiến trúc, cách huấn luyện, lookback, mục tiêu, chia 80/20 | MinMaxScaler fit trên **toàn bộ chuỗi** (lộ dữ liệu test), bỏ sót ngày test đầu tiên, không có baseline → scaler chỉ fit trên train, chạy cho cả 5 mã, so với naive | MAPE 2,13% so với 2,09%, thua naive ở cả 5 mã |
+| `LSTM_.ipynb` | 2 lớp LSTM(50) + Dense, lookback 1, 100 epoch, giá Close của GOOG | Kiến trúc, cách huấn luyện, lookback, mục tiêu, chia 80/20 | MinMaxScaler fit trên **toàn bộ chuỗi** (lộ dữ liệu test), bỏ sót ngày test đầu tiên, không có baseline → scaler chỉ fit trên train, chạy cho cả 5 mã, so với naive | MAPE trung bình 2,13% so với 2,09%; không mã nào khác naive có ý nghĩa thống kê (3 seed, kiểm định DM) |
 | `correlation_analysis.ipynb` | Tương quan giữa 1 dự báo của mỗi phương pháp với giá thật, trên 5 mã (chỉ 5 điểm) | Ý tưởng so sánh các phương pháp bằng tương quan | Tính trên toàn bộ 157 ngày test của từng mã, cả trên giá và trên mức thay đổi | Tương quan giá 0,96–0,97 với **mọi** phương pháp, kể cả naive; tương quan thay đổi: LSTM 0,11, RF ≈ 0 |
 | `SA_.ipynb` | Lấy tiêu đề tin MSFT từ NewsAPI, chấm TextBlob, gán nhãn | Hàm chấm TextBlob và quy tắc gán nhãn gốc | Key lấy từ biến môi trường; thêm căn thời điểm tin tức | Chỉ chạy khi có key; không báo cáo kết quả vì chưa có tin tức lịch sử có ngày |
 
 Phần mở rộng thêm vào sau: kiểm tra chất lượng dữ liệu, EDA tài chính, SQL, benchmark 30 đặc trưng với XGBoost/LightGBM, phân loại hướng đi, dự báo biến động, backtest có phí.
+
+**Chạy lại từng bước như bản gốc (notebook §13.0).** Notebook chạy lại toàn bộ các bước của từng notebook gốc theo đúng thứ tự (đọc dữ liệu, tạo đặc trưng, chia train/test, grid search, MAE/MSE/RMSE/R², scatter, residual, CV từng fold, train vs test, dự báo ngày mai, mô hình min_samples_leaf=10; LSTM: shapes, loss, scatter, dự đoán trước/sau inverse scaling, metrics, dự báo ngày mai, model summary; bảng và 3 biểu đồ tương quan; toàn bộ biểu đồ sentiment khi có key) ở hai chế độ đặt cạnh nhau: "gốc" (giữ nguyên lỗi) và "đã sửa". Chế độ gốc tái tạo đúng số bản gốc in ra: dự báo AAPL 150.89, shape LSTM (625,1,1)/(155,1,1), tương quan 0.999/0.999/−0.344. Hai chi tiết phát hiện thêm khi chạy lại: dự báo "ngày mai" của RF gốc rơi vào thứ Bảy 11/02/2023 (cộng 1 ngày, không theo lịch giao dịch), và dự báo "ngày mai" của LSTM gốc thực chất dùng giá ngày 08/02 nên là dự báo cho 09/02. Với n = 5, dự báo ngây thơ "giá đóng cửa cuối cùng" cũng có tương quan 0.999 và sai số trung bình thấp hơn cả RF lẫn LSTM.
 
 **Cách nói khi phỏng vấn:** "Tôi bắt đầu từ chính notebook cũ của mình, giữ nguyên mô hình và tham số, chỉ sửa đúng các lỗi: dữ liệu cùng ngày, scaler fit trên cả test, và thiếu baseline. Sau khi sửa, cả Random Forest lẫn LSTM đều thua quy tắc 'giá mai bằng giá hôm nay'. Từ đó tôi mở rộng sang dự báo lợi suất, hướng đi và biến động."
 
@@ -59,7 +61,7 @@ Một nhóm đầu tư hoặc quản lý rủi ro cần biết: (1) mô hình c�
 
 - **pandas/scikit-learn/statsmodels:** đủ cho bài toán dạng bảng, có sẵn trên Kaggle.
 - **SQLite thay vì DuckDB:** đi kèm Python nên chạy ở mọi nơi không cần cài thêm; hỗ trợ window function từ 3.25.
-- **LSTM giữ đúng kiến trúc gốc** (TensorFlow/Keras, có sẵn trên Kaggle) và chạy ở §13.2. Không đưa LSTM vào benchmark gộp 30 đặc trưng vì chỉ khoảng 450 ngày phát triển mỗi mã, và LSTM gốc đã thua naive ở cả 5 mã.
+- **LSTM giữ đúng kiến trúc gốc** (TensorFlow/Keras, có sẵn trên Kaggle) và chạy ở §13.2. Không đưa LSTM vào benchmark gộp 30 đặc trưng vì chỉ khoảng 450 ngày phát triển mỗi mã, và LSTM gốc trung bình đã kém naive (không mã nào khác biệt có ý nghĩa).
 - **Matplotlib/Seaborn thay Plotly:** ảnh tĩnh hiển thị được trực tiếp trên GitHub README.
 
 ## 8. Cách đọc các chỉ số

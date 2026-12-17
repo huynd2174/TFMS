@@ -72,3 +72,75 @@ def test_notebook_trains_lstm_with_several_seeds_and_tests_against_naive():
     code = "\n".join(src for kind, src in notebook_cells.CELLS if kind == "code")
     assert "LSTM_SEEDS = [SEED] if FAST else [SEED, 7, 2024]" in code
     assert "dm_p_vs_naive" in code and "block_bootstrap_difference" in code
+
+
+# ----------------------------------------------------------------------------- step-by-step replays
+SMALL_GRID = {"n_estimators": [50], "min_samples_leaf": [1, 10]}
+
+
+@pytest.fixture(scope="module")
+def aapl_raw():
+    from tfms.data import find_data_dir
+
+    return pd.read_csv(find_data_dir() / "AAPL.csv")
+
+
+def test_rf_replay_original_setting_keeps_the_published_leak(aapl_raw):
+    from tfms.original import rf_step_by_step
+
+    r = rf_step_by_step(aapl_raw, "original", grid=SMALL_GRID, cv=3)
+    assert "Close" in r["features"] and "date_ordinal" in r["features"]
+    assert r["test_metrics"]["R2"] > 0.99            # the leak makes the fit near perfect
+    assert str(r["next_day_date"]) == "2023-02-11"   # date + 1 day, as published (a Saturday)
+
+
+def test_rf_replay_fixed_setting_uses_past_data_only(aapl_raw):
+    from tfms.original import rf_step_by_step
+
+    r = rf_step_by_step(aapl_raw, "fixed", grid=SMALL_GRID, cv=3)
+    assert all(f.endswith("_prev") for f in r["features"])
+    assert r["test_period"][0] > pd.Timestamp("2022-06-01").date()   # chronological: test is the last 20%
+    assert str(r["next_day_date"]) == "2023-02-13"                    # next business day
+    assert r["test_metrics"]["R2"] < 0.99
+    assert set(r["naive_test_metrics"]) == {"MAE", "MSE", "RMSE", "R2"}
+
+
+def test_original_lstm_preparation_reproduces_published_shapes():
+    from tfms.data import find_data_dir
+    from tfms.original import ORIGINAL_REPORTED, original_prepare_stock_data
+
+    raw = pd.read_csv(find_data_dir() / "GOOG.csv")
+    X_tr, _, X_te, _, scaler, idx = original_prepare_stock_data(raw)
+    assert X_tr.shape == ORIGINAL_REPORTED["lstm_goog"]["X_train_shape"]
+    assert X_te.shape == ORIGINAL_REPORTED["lstm_goog"]["X_test_shape"]
+    # the leak: the scaler saw the whole series, test period included
+    assert scaler.data_max_[0] == pytest.approx(raw["Close"].max())
+
+
+def test_original_correlations_match_published_values():
+    from tfms.original import original_correlations
+
+    c = original_correlations()
+    assert c["RFR"] == pytest.approx(0.99898, abs=1e-4)
+    assert c["LSTM"] == pytest.approx(0.99856, abs=1e-4)
+    assert c["SA"] == pytest.approx(-0.34401, abs=1e-4)
+
+
+def test_sentiment_summary_tables():
+    from tfms.original import sentiment_summary
+
+    df = score_headlines(["good great news", "bad terrible loss", "a table"], scorer=lambda h: {"good great news": 0.8,
+                         "bad terrible loss": -0.7}.get(h, 0.0), labeller=original_label)
+    s = sentiment_summary(df)
+    assert s["counts"].to_dict() == {"positive": 1, "negative": 1, "neutral": 1}
+    assert s["sorted"]["score"].iloc[0] == 0.8
+    assert s["summary_stats"].shape == (3, 4)
+
+
+def test_newsapi_key_is_read_from_environment_only(monkeypatch):
+    from tfms.sentiment import get_newsapi_key
+
+    monkeypatch.delenv("NEWSAPI_KEY", raising=False)
+    assert get_newsapi_key() is None          # no key anywhere in the repository
+    monkeypatch.setenv("NEWSAPI_KEY", "dummy")
+    assert get_newsapi_key() == "dummy"
