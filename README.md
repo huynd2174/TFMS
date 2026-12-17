@@ -227,7 +227,7 @@ TFMS/
 
 ## How to run on Kaggle
 
-**Tested on Kaggle** (private notebook, CPU, no internet, 16 Dec 2026): Run All finished in 745 s with only the CSV dataset attached. Steps in [`docs/kaggle_guide.md`](docs/kaggle_guide.md): upload `data/raw/*.csv` as a dataset, import the notebook, attach the dataset, Run All (CPU, no internet, no API key).
+**Tested on Kaggle** (private notebook, CPU, no internet, 16 Dec 2026): Run All finished in 829 s (Version 5, all sections including the two-regime backtest and the dashboard) with only the CSV dataset attached. Steps in [`docs/kaggle_guide.md`](docs/kaggle_guide.md): upload `data/raw/*.csv` as a dataset, import the notebook, attach the dataset, Run All (CPU, no internet, no API key).
 
 ## How to run locally
 
@@ -236,7 +236,7 @@ git clone https://github.com/huynd2174/TFMS.git && cd TFMS
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pytest -q                                   # 43 tests
-jupyter notebook notebooks/00_complete_analysis.ipynb   # Run All, ~6–7 min locally, ~12.5 min on a Kaggle CPU (the LSTM with 3 seeds takes most of it)
+jupyter notebook notebooks/00_complete_analysis.ipynb   # Run All, ~6–7 min locally, ~14 min on a Kaggle CPU (the LSTM with 3 seeds takes most of it)
 TFMS_FAST=1 jupyter nbconvert --to notebook --execute notebooks/00_complete_analysis.ipynb  # quick check
 ```
 

@@ -35,7 +35,7 @@ Self-assessment by the upgrade, using the rubric requested for the portfolio rev
 | Business Understanding | 15 | 3 | 12 | Risk-management framing; position-sizing rules tested in a bull and a bear year, and the model-driven rule compared with the simple rule a desk would actually use; no client constraints |
 | Technical Implementation | 15 | 4 | 14 | Leakage-free pipeline, tuned models, significance tests, GARCH(1,1) benchmark, block bootstrap of the backtest; no intraday data |
 | Data Visualization | 15 | 4 | 13 | 16 consistent, annotated figures plus an interactive Plotly dashboard built from the saved metrics |
-| Reproducibility | 10 | 2 | 9 | Seeds, offline data, 43 tests, CI, two library stacks, Run All tested on Kaggle (745 s, CPU); LSTM varies across machines, documented and tested over 3 seeds |
+| Reproducibility | 10 | 2 | 9 | Seeds, offline data, 43 tests, CI, two library stacks, Run All tested on Kaggle (829 s, CPU); LSTM varies across machines, documented and tested over 3 seeds |
 | Documentation | 10 | 4 | 9 | English README, methodology, data dictionary, Kaggle guide, Vietnamese interview guide |
 | Portfolio Value | 10 | 2 | 8 | Strong honest-evaluation story; headline result is "volatility yes, direction no", which needs explaining in interviews |
 | **Total** | **100** | **23** | **86** | |
