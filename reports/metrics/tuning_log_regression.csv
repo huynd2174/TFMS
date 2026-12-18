@@ -1,0 +1,23 @@
+model,params,cv_score
+ridge,{'alpha': 1.0},-0.016411561905395777
+ridge,{'alpha': 10.0},-0.01616865191756947
+ridge,{'alpha': 100.0},-0.015866081201170328
+ridge,{'alpha': 1000.0},-0.01564153428557489
+random_forest,"{'min_samples_leaf': 20, 'max_features': 0.3}",-0.01585700347065845
+random_forest,"{'min_samples_leaf': 20, 'max_features': 0.6}",-0.01591031818714425
+random_forest,"{'min_samples_leaf': 50, 'max_features': 0.3}",-0.015746584067523176
+random_forest,"{'min_samples_leaf': 50, 'max_features': 0.6}",-0.01582441416096822
+random_forest,"{'min_samples_leaf': 100, 'max_features': 0.3}",-0.015635635495433384
+random_forest,"{'min_samples_leaf': 100, 'max_features': 0.6}",-0.015730328707904005
+xgboost,"{'max_depth': 2, 'learning_rate': 0.01}",-0.01577618601731956
+xgboost,"{'max_depth': 2, 'learning_rate': 0.03}",-0.016147599322721362
+xgboost,"{'max_depth': 3, 'learning_rate': 0.01}",-0.015825128881260753
+xgboost,"{'max_depth': 3, 'learning_rate': 0.03}",-0.016187652479857206
+xgboost,"{'max_depth': 4, 'learning_rate': 0.01}",-0.01587469968944788
+xgboost,"{'max_depth': 4, 'learning_rate': 0.03}",-0.01643361896276474
+lightgbm,"{'num_leaves': 4, 'learning_rate': 0.01}",-0.01582793074926482
+lightgbm,"{'num_leaves': 4, 'learning_rate': 0.03}",-0.01624318922679642
+lightgbm,"{'num_leaves': 8, 'learning_rate': 0.01}",-0.015879061593119775
+lightgbm,"{'num_leaves': 8, 'learning_rate': 0.03}",-0.016472699749838324
+lightgbm,"{'num_leaves': 16, 'learning_rate': 0.01}",-0.01590553856511908
+lightgbm,"{'num_leaves': 16, 'learning_rate': 0.03}",-0.016537737309806576

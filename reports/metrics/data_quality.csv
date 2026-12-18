@@ -1,0 +1,6 @@
+,rows,first_date,last_date,missing_values,duplicate_dates,non_positive_prices,ohlc_inconsistent_rows,zero_volume_days,adj_factor_first_day,gaps_over_4_calendar_days
+AAPL,784,2020-01-02,2023-02-10,0,0,0,0,0,0.9781842123340313,0
+AMZN,784,2020-01-02,2023-02-10,0,0,0,0,0,1.0,0
+GOOG,784,2020-01-02,2023-02-10,0,0,0,0,0,1.0,0
+MSFT,784,2020-01-02,2023-02-10,0,0,0,0,0,0.9721825853624264,0
+TSLA,777,2020-01-13,2023-02-10,0,0,0,0,0,1.0,0

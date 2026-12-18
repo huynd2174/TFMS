@@ -1,0 +1,22 @@
+model,params,cv_score
+logistic_regression,{'C': 0.01},-0.7009612783450301
+logistic_regression,{'C': 0.1},-0.7083525646296254
+logistic_regression,{'C': 1.0},-0.7138677418235878
+random_forest,"{'min_samples_leaf': 20, 'max_features': 0.3}",-0.7128266747235614
+random_forest,"{'min_samples_leaf': 20, 'max_features': 0.6}",-0.7142853860545502
+random_forest,"{'min_samples_leaf': 50, 'max_features': 0.3}",-0.7057050089201911
+random_forest,"{'min_samples_leaf': 50, 'max_features': 0.6}",-0.7090735543893685
+random_forest,"{'min_samples_leaf': 100, 'max_features': 0.3}",-0.7015623180853039
+random_forest,"{'min_samples_leaf': 100, 'max_features': 0.6}",-0.7041195942153872
+xgboost,"{'max_depth': 2, 'learning_rate': 0.01}",-0.707904040813446
+xgboost,"{'max_depth': 2, 'learning_rate': 0.03}",-0.7240671962499619
+xgboost,"{'max_depth': 3, 'learning_rate': 0.01}",-0.711710125207901
+xgboost,"{'max_depth': 3, 'learning_rate': 0.03}",-0.7421935200691223
+xgboost,"{'max_depth': 4, 'learning_rate': 0.01}",-0.7154699116945267
+xgboost,"{'max_depth': 4, 'learning_rate': 0.03}",-0.7545289993286133
+lightgbm,"{'num_leaves': 4, 'learning_rate': 0.01}",-0.7082456591618438
+lightgbm,"{'num_leaves': 4, 'learning_rate': 0.03}",-0.7279921075920682
+lightgbm,"{'num_leaves': 8, 'learning_rate': 0.01}",-0.7110158765177372
+lightgbm,"{'num_leaves': 8, 'learning_rate': 0.03}",-0.7371881229489974
+lightgbm,"{'num_leaves': 16, 'learning_rate': 0.01}",-0.7109923416197744
+lightgbm,"{'num_leaves': 16, 'learning_rate': 0.03}",-0.739659274938561

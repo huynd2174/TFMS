@@ -1,0 +1,25 @@
+# Core (all pre-installed on Kaggle). Versions are the ones the results were produced with;
+# the notebook was also re-run with pandas 2.2.3 / scikit-learn 1.5.2 / matplotlib 3.9.2.
+pandas>=2.2
+numpy>=1.26
+scipy>=1.11
+scikit-learn>=1.4
+statsmodels>=0.14
+matplotlib>=3.8
+seaborn>=0.13
+# Optional models (pre-installed on Kaggle; skipped with a message if missing)
+xgboost>=2.0
+lightgbm>=4.0
+# Original LSTM (pre-installed on Kaggle; the notebook skips the LSTM if missing)
+tensorflow>=2.16
+# Interactive dashboard (pre-installed on Kaggle; skipped with a message if missing)
+plotly>=5.0
+# Notebook build and tests
+nbformat>=5.9
+nbclient>=0.10
+ipykernel>=6.0
+pytest>=8.0
+# Optional, only for the sentiment module (not needed by the notebook)
+# textblob
+# vaderSentiment
+# newsapi-python

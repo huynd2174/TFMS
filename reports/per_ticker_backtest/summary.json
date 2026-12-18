@@ -1,0 +1,16 @@
+{
+  "test_start": "2022-01-03",
+  "test_end": "2023-02-10",
+  "refit_every_days": 21,
+  "best_model_by_mape": "naive_last_close",
+  "best_mape_pct": 2.2029,
+  "naive_mape_pct": 2.2029,
+  "models_beating_naive": [],
+  "buy_hold_return_pct_by_ticker": {
+    "AAPL": -14.33,
+    "AMZN": -41.45,
+    "GOOG": -34.43,
+    "MSFT": -21.04,
+    "TSLA": -44.11
+  }
+}
