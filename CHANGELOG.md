@@ -6,6 +6,7 @@
 - **Notebook §13.0:** every step of `RFR__.ipynb` (AAPL), `LSTM_.ipynb` (GOOG) and `correlation_analysis.ipynb` is run again in its original order, with every table, printed metric and chart, in two settings side by side: *original* (as published, leaks included) and *fixed* (same steps, leaks removed). The original setting reproduces the published numbers (RF next-day forecast 150.89, LSTM shapes (625, 1, 1)/(155, 1, 1), correlations 0.999/0.999/−0.344).
 - `rf_step_by_step`, `lstm_step_by_step`, `original_prepare_stock_data` (the original function, unchanged), `original_correlations`, `sentiment_summary`, `ORIGINAL_REPORTED` in `src/tfms/original.py`.
 - Full `SA_.ipynb` chart set in §14.1 (bar, pie, average score, sorted headlines, summary statistics, histogram, box plot); the key is read from `NEWSAPI_KEY` or a Kaggle secret (`get_newsapi_key`), and `requests` is used if `newsapi-python` is missing.
+- Tested on Kaggle (private, CPU): Run All in 910 s (Version 6); RF replay, correlations and the published-number checks identical to the local run, LSTM GOOG within TensorFlow's run-to-run variation (original-setting test MAE 2.02 vs 2.07 locally and 1.95 published).
 - 13 tests (6 for the replays, 7 hand-computed strategy and indicator tests): 56 in total.
 
 ### Found while replaying

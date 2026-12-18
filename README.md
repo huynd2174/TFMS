@@ -241,7 +241,7 @@ TFMS/
 
 ## How to run on Kaggle
 
-**Tested on Kaggle** (private notebook, CPU, no internet, 16 Dec 2026): Run All finished in 829 s (Version 5, all sections including the two-regime backtest and the dashboard) with only the CSV dataset attached. Steps in [`docs/kaggle_guide.md`](docs/kaggle_guide.md): upload `data/raw/*.csv` as a dataset, import the notebook, attach the dataset, Run All (CPU, no internet, no API key).
+**Tested on Kaggle** (private notebook, CPU, no internet, 18 Dec 2026): Run All finished in 910 s (Version 6, all sections including the step-by-step replay of the original notebooks, the two-regime backtest and the dashboard; the Random Forest replay and correlations match the local run exactly, the LSTM within TensorFlow's run-to-run variation) with only the CSV dataset attached. Steps in [`docs/kaggle_guide.md`](docs/kaggle_guide.md): upload `data/raw/*.csv` as a dataset, import the notebook, attach the dataset, Run All (CPU, no internet, no API key).
 
 ## How to run locally
 
